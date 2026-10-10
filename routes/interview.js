@@ -3546,3 +3546,634 @@ exports.CandidateDashboard = async function (req, res) {
   }
 };
   
+
+exports.insertnewcandidate = async function (req, res) {
+  console.log(req.body, "req.bodynnn");
+  const Emgy_No = req.body.Emgy_No;
+  const Emgy_Mob_No = req.body.Emgy_Mob_No;
+  const NAME = req.body.NAME;
+  const MOB_NO = req.body.MOB_NO;
+  const WHATSAPP_NO = req.body.WHATSAPP_NO;
+  const EMAIL = req.body.EMAIL?.trim();
+  const AADHAR_NO = req.body.AADHAR_NO;
+  const FATHERS_NAME = req.body.FATHERS_NAME?.trim()
+  const MOTHERS_NAME = req.body.MOTHERS_NAME?.trim()
+  const GENDER = req.body.GENDER;
+  const ADDRESS = req.body.ADDRESS?.trim();
+  const DOB = req.body.DOB ? `'${req.body.DOB}'` : null;
+  const CITY = req.body.CITY;
+  const STATE = req.body.STATE;
+  // const DOM = req.body.DOM ? `'${req.body.DOM}'` : null;
+  // const PINCODE = req.body.PINCODE;
+  const RELIGION = req.body.RELIGION;
+  const DESIGNATION = req.body.DESIGNATION;
+  const SUITABLE_DESIGNATION = req.body.SUITABLE_DESIGNATION;
+  const LOC_CODE = req.body.LOC_CODE;
+  const HIGH_QUAL = req.body.HIGH_QUAL;
+  const PASSING_PER = req.body.PASSING_PER;
+  const EXP_IN_YEAR = req.body.EXP_IN_YEAR;
+  const SOURCE_OF_REG = req.body.SOURCE_OF_REG;
+  const SUB_SOURCE = req.body.SUB_SOURCE;
+  const CURRENT_CTC = req.body.CURRENT_CTC;
+  const EXPECTED_CTC = req.body.EXPECTED_CTC;
+  const CASTE = req.body.CASTE;
+  const CATEGORY = req.body.CATEGORY;
+  const DRIVE = req.body.DRIVE;
+  const SKILLS = req.body.SKILLS;
+  const CHANNEL = req.body.CHANNEL;
+  const CLUSTER = req.body.CLUSTER;
+
+  const ppimg = req.files?.find((file) => file.fieldname === "ppimg");
+  const cv = req.files?.find((file) => file.fieldname === "cv");
+  const adhar = req.files?.find((file) => file.fieldname === "adhar");
+  const pancard = req.files?.find((file) => file.fieldname === "pancard");
+  const salslip = req.files?.find((file) => file.fieldname === "salslip");
+  const explett = req.files?.find((file) => file.fieldname === "explett");
+
+  const currentDate = new Date().toISOString();
+  const APPLICATION_DATE = currentDate;
+  function esc(val) {
+  if (val === null || val === undefined) return "";
+  return String(val).replace(/'/g, "''"); // single quote ko double kar do
+}
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+    const recordSet = await sequelize.query(
+      "SELECT isnull(MAX(TRAN_ID)+1,1) AS Tranid FROM NEW_JOINING",
+    );
+    const newtranid = recordSet[0][0]?.Tranid;
+    const missingFields = [];
+    if (!NAME) missingFields.push("NAME");
+    if (!MOB_NO) missingFields.push("MOB_NO");
+    if (!ADDRESS) missingFields.push("ADDRESS");
+    if (!STATE) missingFields.push("STATE");
+    if (!CITY) missingFields.push("CITY");
+    if (!HIGH_QUAL) missingFields.push("HIGH_QUAL");
+    if (!PASSING_PER) missingFields.push("PASSING_PER");
+    if (!FATHERS_NAME) missingFields.push("FATHERS_NAME");
+    if (!GENDER) missingFields.push("GENDER");
+    if (!MOTHERS_NAME) missingFields.push("MOTHERS_NAME");
+    if (!EXP_IN_YEAR) missingFields.push("EXP_IN_YEAR");
+    if (!CURRENT_CTC) missingFields.push("CURRENT_CTC");
+    if (!LOC_CODE) missingFields.push("LOC_CODE");
+    if (!DESIGNATION) missingFields.push("DESIGNATION");
+    if (!EMAIL) missingFields.push("EMAIL");
+    if (!AADHAR_NO) missingFields.push("AADHAR_NO");
+    if (!DOB) missingFields.push("DOB");
+    if (!RELIGION) missingFields.push("RELIGION");
+    if (!SOURCE_OF_REG) missingFields.push("SOURCE_OF_REG");
+    if (!SKILLS) missingFields.push("SKILLS");
+    if (!ppimg) missingFields.push("ppimg");
+    if (!cv) missingFields.push("cv");
+    if (!adhar) missingFields.push("adhar");
+
+    if (missingFields.length > 0) {
+      // return res.status(500).json({ error: "One or more required fields are missing.", missingFields });
+    }
+
+    const whereConditions = [];
+    const replacements = {};
+
+    if (MOB_NO) {
+      whereConditions.push(`MOB_NO = :MOB_NO`);
+      replacements.MOB_NO = MOB_NO;
+    }
+    if (EMAIL) {
+      whereConditions.push(`EMAIL = :EMAIL`);
+      replacements.EMAIL = EMAIL;
+    }
+    if (AADHAR_NO) {
+      whereConditions.push(`AADHAR_NO = :AADHAR_NO`);
+      replacements.AADHAR_NO = AADHAR_NO;
+    }
+    if (Emgy_Mob_No) {
+      whereConditions.push(`Emgy_Mob_No = :Emgy_Mob_No`);
+      replacements.Emgy_Mob_No = Emgy_Mob_No;
+    }
+
+    // Only query if there are any conditions
+    if (whereConditions.length > 0) {
+      const [duplicates] = await sequelize.query(
+        `
+    SELECT MOB_NO, EMAIL, AADHAR_NO, Emgy_Mob_No
+    FROM NEW_JOINING
+    WHERE ${whereConditions.join(" OR ")} and loc_code = '${LOC_CODE}' `,
+        { replacements },
+      );
+
+      let duplicateFields = [];
+
+      duplicates.forEach((entry) => {
+        if (entry.MOB_NO === MOB_NO && !duplicateFields.includes("MOBILE NO")) {
+          duplicateFields.push("MOBILE NO");
+        }
+        if (
+          entry.EMAIL?.trim() === EMAIL?.trim() &&
+          !duplicateFields.includes("EMAIL")
+        ) {
+          duplicateFields.push("EMAIL");
+        }
+        if (
+          AADHAR_NO &&
+          String(entry?.AADHAR_NO || "").trim() === String(AADHAR_NO).trim() &&
+          !duplicateFields.includes("AADHAR CARD NUMBER")
+        ) {
+          duplicateFields.push("AADHAR CARD NUMBER");
+        }
+        if (
+          Emgy_Mob_No &&
+          String(entry?.Emgy_Mob_No || "").trim() ===
+          String(Emgy_Mob_No).trim() &&
+          !duplicateFields.includes("EMERGENCY MOBILE NUMBER")
+        ) {
+          duplicateFields.push("EMERGENCY MOBILE NUMBER");
+        }
+      });
+
+      if (duplicateFields.length > 0) {
+        return res.status(409).json({
+          error: "Duplicate entry found.",
+          duplicateFields,
+          message: `Duplicate field(s): ${duplicateFields.join(
+            ", ",
+          )} already used.`,
+        });
+      }
+    }
+
+    if (ppimg) {
+      const EMP_DOCS_data = await uploadImages(
+        [ppimg],
+        req.headers.compcode.split("-")[0].toUpperCase(),
+        req.body.NAME,
+      );
+      const update = `update DOC_UPLOAD set export_type = 33 WHERE TRAN_ID = '${newtranid}' AND SRNO = '1'`;
+      const upload1 = `INSERT INTO DOC_UPLOAD (Doc_Type, TRAN_ID, SRNO, path, File_Name, User_Name, Upload_Date, Export_type)
+  VALUES ('NCR', '${newtranid}', '1', '${EMP_DOCS_data[0].DOC_PATH}', '${EMP_DOCS_data[0].DOC_NAME}', '${NAME}', CONVERT(varchar, GETDATE(), 3) + ' ' + CONVERT(varchar, GETDATE(), 8), '1')`;
+
+      success2 = await sequelize.query(update);
+      success1 = await sequelize.query(upload1);
+    }
+    if (cv) {
+      const EMP_DOCS_data = await uploadImages(
+        [cv],
+        req.headers.compcode.split("-")[0].toUpperCase(),
+        req.body.NAME,
+      );
+      const update = `update DOC_UPLOAD set export_type = 33 WHERE TRAN_ID = '${newtranid}' AND SRNO = '2'`;
+      const upload2 = `INSERT INTO DOC_UPLOAD (Doc_Type, TRAN_ID, SRNO, path, File_Name, User_Name, Upload_Date, Export_type)
+      VALUES ('NCR', '${newtranid}', '2', '${EMP_DOCS_data[0].DOC_PATH}', '${EMP_DOCS_data[0].DOC_NAME}', '${NAME}', CONVERT(varchar, GETDATE(), 3) + ' ' + CONVERT(varchar, GETDATE(), 8), '1')`;
+
+      success2 = await sequelize.query(update);
+      success1 = await sequelize.query(upload2);
+    }
+    if (adhar) {
+      const EMP_DOCS_data = await uploadImages(
+        [adhar],
+        req.headers.compcode.split("-")[0].toUpperCase(),
+        req.body.NAME,
+      );
+      const update = `update DOC_UPLOAD set export_type = 33 WHERE TRAN_ID = '${newtranid}' AND SRNO = '3'`;
+      const upload3 = `INSERT INTO DOC_UPLOAD (Doc_Type, TRAN_ID, SRNO, path, File_Name, User_Name, Upload_Date, Export_type)
+  VALUES ('NCR', '${newtranid}', '3', '${EMP_DOCS_data[0].DOC_PATH}', '${EMP_DOCS_data[0].DOC_NAME}', '${NAME}', CONVERT(varchar, GETDATE(), 3) + ' ' + CONVERT(varchar, GETDATE(), 8), '1')`;
+
+      success2 = await sequelize.query(update);
+      success1 = await sequelize.query(upload3);
+    }
+    if (pancard) {
+      const EMP_DOCS_data = await uploadImages(
+        [pancard],
+        req.headers.compcode.split("-")[0].toUpperCase(),
+        req.body.NAME,
+      );
+      const update = `update DOC_UPLOAD set export_type = 33 WHERE TRAN_ID = '${newtranid}' AND SRNO = '4'`;
+      const upload4 = `INSERT INTO DOC_UPLOAD (Doc_Type, TRAN_ID, SRNO, path, File_Name, User_Name, Upload_Date, Export_type)
+  VALUES ('NCR', '${newtranid}', '4', '${EMP_DOCS_data[0].DOC_PATH}', '${EMP_DOCS_data[0].DOC_NAME}', '${NAME}', CONVERT(varchar, GETDATE(), 3) + ' ' + CONVERT(varchar, GETDATE(), 8), '1')`;
+
+      success2 = await sequelize.query(update);
+      success1 = await sequelize.query(upload4);
+    }
+    if (salslip) {
+      const EMP_DOCS_data = await uploadImages(
+        [salslip],
+        req.headers.compcode.split("-")[0].toUpperCase(),
+        req.body.NAME,
+      );
+      const update = `update DOC_UPLOAD set export_type = 33 WHERE TRAN_ID = '${newtranid}' AND SRNO = '5'`;
+      const upload5 = `INSERT INTO DOC_UPLOAD (Doc_Type, TRAN_ID, SRNO, path, File_Name, User_Name, Upload_Date, Export_type)
+  VALUES ('NCR', '${newtranid}', '5', '${EMP_DOCS_data[0].DOC_PATH}', '${EMP_DOCS_data[0].DOC_NAME}', '${NAME}', CONVERT(varchar, GETDATE(), 3) + ' ' + CONVERT(varchar, GETDATE(), 8), '1')`;
+
+      success2 = await sequelize.query(update);
+      success1 = await sequelize.query(upload5);
+    }
+    if (explett) {
+      const EMP_DOCS_data = await uploadImages(
+        [explett],
+        req.headers.compcode.split("-")[0].toUpperCase(),
+        req.body.NAME,
+      );
+      const update = `update DOC_UPLOAD set export_type = 33 WHERE TRAN_ID = '${newtranid}' AND SRNO = '6'`;
+      const upload6 = `INSERT INTO DOC_UPLOAD (Doc_Type, TRAN_ID, SRNO, path, File_Name, User_Name, Upload_Date, Export_type)
+  VALUES ('NCR', '${newtranid}', '6', '${EMP_DOCS_data[0].DOC_PATH}', '${EMP_DOCS_data[0].DOC_NAME}', '${NAME}', CONVERT(varchar, GETDATE(), 3) + ' ' + CONVERT(varchar, GETDATE(), 8), '1')`;
+
+      success2 = await sequelize.query(update);
+      success1 = await sequelize.query(upload6);
+    }
+
+    const kyahebe = `INSERT INTO NEW_JOINING
+(
+ TRAN_ID, NAME, MOB_NO, WHATSAPP_NO, ADDRESS, STATE, CITY,
+ Emgy_Mob_No, Emgy_No,
+ HIGH_QUAL, PASSING_PER, FATHERS_NAME, GENDER,
+ MOTHERS_NAME, EXP_IN_YEAR,
+ CURRENT_CTC, LOC_CODE, DESIGNATION,
+ EMAIL, AADHAR_NO, DOB, RELIGION,
+ APPLICATION_DATE, INT_STATUS, SOURCE_OF_REG,
+ SKILLS, CASTE, CATEGORY, DRIVE ,EXPECTED_CTC,SUB_SOURCE,SUITABLE_DESIGNATION, CLUSTER,CHANNEL
+)
+VALUES
+(
+ '${newtranid}',
+ '${esc(NAME)}',
+ '${esc(MOB_NO)}',
+ '${esc(WHATSAPP_NO)}',
+  ${ADDRESS ? `'${esc(ADDRESS)}'` : "NULL"},
+${STATE && !isNaN(STATE) ? Number(STATE) : "NULL"},
+ '${esc(CITY)}',
+ '${esc(Emgy_Mob_No)}',
+ '${esc(Emgy_No)}',
+ '${esc(HIGH_QUAL)}',
+${PASSING_PER && !isNaN(PASSING_PER) ? Number(PASSING_PER) : "NULL"},
+ ${FATHERS_NAME ? `'${esc(FATHERS_NAME)}'` : "NULL"},
+ '${esc(GENDER)}',
+${MOTHERS_NAME ? `'${esc(MOTHERS_NAME)}'` : "NULL"},
+${EXP_IN_YEAR && !isNaN(EXP_IN_YEAR) ? Number(EXP_IN_YEAR) : "NULL"},
+${CURRENT_CTC && !isNaN(CURRENT_CTC) ? Number(CURRENT_CTC) : "NULL"},
+${LOC_CODE && !isNaN(LOC_CODE) ? Number(LOC_CODE) : "NULL"},
+
+ '${esc(DESIGNATION)}',
+  ${EMAIL ? `'${esc(EMAIL)}'` : "NULL"},
+ '${esc(AADHAR_NO)}',
+ ${DOB || "NULL"},
+ '${esc(RELIGION)}',
+ GETDATE(),
+ 1,
+${SOURCE_OF_REG && !isNaN(SOURCE_OF_REG) ? Number(SOURCE_OF_REG) : "NULL"},
+ '${esc(SKILLS)}',
+ '${esc(CASTE)}',
+ '${esc(CATEGORY)}',
+ '${esc(DRIVE)}',
+ ${EXPECTED_CTC && !isNaN(EXPECTED_CTC) ? Number(EXPECTED_CTC) : "NULL"},
+ '${esc(SUB_SOURCE || "")}','${esc(SUITABLE_DESIGNATION || "")}',
+ ${CLUSTER && !isNaN(CLUSTER) ? Number(CLUSTER) : "NULL"},
+ ${CHANNEL && !isNaN(CHANNEL) ? Number(CHANNEL) : "NULL"}
+);
+`;
+
+    const Tbl_Type = {
+      EmpExperience: 1,
+      EmpEdu: 2,
+      EmpItSkill: 3,
+      EmpLang: 4,
+      References: 5,
+      EmpNominee: 6,
+    };
+    let dataWithMeta = [];
+    const createdBy = NAME;
+    const tranId = newtranid;
+    Object.keys(req.body).forEach((key, index) => {
+      // Check if the value is an array
+      if (Tbl_Type[key]) {
+        const tblType = Tbl_Type[key];
+        JSON.parse(req.body[key]).forEach((item, i) => {
+          if (Object.keys(item).length) {
+            // Only process non-empty objects
+            dataWithMeta.push({
+              ...item,
+              Tbl_Type: tblType,
+              Created_by: createdBy,
+              SNo: i + 1,
+              SRNO: tranId,
+            });
+          }
+        });
+      }
+    });
+    const InterviewSideTables = _InterviewSideTables(sequelize, DataTypes);
+    await InterviewSideTables.destroy({
+      where: {
+        SRNO: tranId,
+      },
+    });
+    await InterviewSideTables.bulkCreate(dataWithMeta);
+    await sequelize.query(kyahebe);
+
+    // res.send({ kartik: "chal be " });
+    res.send({
+  status: true,
+  message: "Record saved successfully",
+  TRAN_ID: newtranid,
+});
+  } catch (err) {
+    console.log(err);
+    // ----------- HANDLE STRING TRUNCATION ERROR -----------
+    if (err.number === 2628) {
+      return res.status(404).json({
+        error: "DATA_TOO_LARGE",
+        message:
+          err.original?.message || "String or binary data would be truncated.",
+        column: extractColumn(err.original?.message),
+      });
+    }
+
+    // ----------- HANDLE OTHER SQL ERRORS -----------
+    return res.status(500).json({
+      error: "SERVER_ERROR",
+      message: err.original?.message || err.message,
+      sql: err.sql, // send the SQL that caused the error
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+exports.updatenewcandidate = async function (req, res) {
+  const TRAN_ID = req.body.TRAN_ID;
+  const Emgy_No = req.body.Emgy_No;
+  const Emgy_Mob_No = req.body.Emgy_Mob_No;
+  const NAME = req.body.NAME;
+  const MOB_NO = req.body.MOB_NO;
+  const WHATSAPP_NO = req.body.WHATSAPP_NO;
+  const EMAIL = req.body.EMAIL.trim();
+  const AADHAR_NO = req.body.AADHAR_NO;
+  const FATHERS_NAME = req.body.FATHERS_NAME?.trim()
+  const MOTHERS_NAME = req.body.MOTHERS_NAME?.trim()
+  const GENDER = req.body.GENDER;
+  const ADDRESS = req.body.ADDRESS.trim();
+  const DOB = req.body.DOB ? `'${req.body.DOB}'` : null;
+  const CITY = req.body.CITY;
+  const STATE = req.body.STATE;
+  const RELIGION = req.body.RELIGION;
+  const DESIGNATION = req.body.DESIGNATION;
+  const SUITABLE_DESIGNATION = req.body.SUITABLE_DESIGNATION;
+  const LOC_CODE = req.body.LOC_CODE;
+  const HIGH_QUAL = req.body.HIGH_QUAL;
+  const PASSING_PER = req.body.PASSING_PER;
+  const EXP_IN_YEAR = req.body.EXP_IN_YEAR;
+  const SOURCE_OF_REG = req.body.SOURCE_OF_REG;
+  const SUB_SOURCE = req.body.SUB_SOURCE;
+  const CURRENT_CTC = req.body.CURRENT_CTC;
+  const EXPECTED_CTC = req.body.EXPECTED_CTC;
+  const CASTE = req.body.CASTE;
+  const CATEGORY = req.body.CATEGORY;
+  const DRIVE = req.body.DRIVE;
+  const SKILLS = req.body.SKILLS;
+  const CHANNEL = req.body.CHANNEL;
+  const CLUSTER = req.body.CLUSTER;
+
+  const ppimg = req.files?.find((file) => file.fieldname === "ppimg");
+  const cv = req.files?.find((file) => file.fieldname === "cv");
+  const adhar = req.files?.find((file) => file.fieldname === "adhar");
+  const pancard = req.files?.find((file) => file.fieldname === "pancard");
+  const salslip = req.files?.find((file) => file.fieldname === "salslip");
+  const explett = req.files?.find((file) => file.fieldname === "explett");
+
+  const currentDate = new Date().toISOString();
+  const APPLICATION_DATE = currentDate;
+function esc(val) {
+  if (val === null || val === undefined) return "";
+  return String(val).replace(/'/g, "''"); // single quote ko double kar do
+}
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+    let newtranid = TRAN_ID;
+
+    if (!TRAN_ID) {
+      // If TRAN_ID is not provided, create a new ID
+      const recordSet = await sequelize.query(
+        "SELECT isnull(MAX(TRAN_ID)+1,1) AS Tranid FROM NEW_JOINING",
+      );
+      newtranid = recordSet[0][0]?.Tranid;
+    }
+
+    const missingFields = [];
+    if (!NAME) missingFields.push("NAME");
+    if (!MOB_NO) missingFields.push("MOB_NO");
+    if (!ADDRESS) missingFields.push("ADDRESS");
+    if (!STATE) missingFields.push("STATE");
+    if (!CITY) missingFields.push("CITY");
+    if (!HIGH_QUAL) missingFields.push("HIGH_QUAL");
+    if (!PASSING_PER) missingFields.push("PASSING_PER");
+    if (!FATHERS_NAME) missingFields.push("FATHERS_NAME");
+    if (!GENDER) missingFields.push("GENDER");
+    if (!MOTHERS_NAME) missingFields.push("MOTHERS_NAME");
+    if (!EXP_IN_YEAR) missingFields.push("EXP_IN_YEAR");
+    if (!CURRENT_CTC) missingFields.push("CURRENT_CTC");
+    if (!LOC_CODE) missingFields.push("LOC_CODE");
+    if (!DESIGNATION) missingFields.push("DESIGNATION");
+    if (!EMAIL) missingFields.push("EMAIL");
+    if (!AADHAR_NO) missingFields.push("AADHAR_NO");
+    if (!DOB) missingFields.push("DOB");
+    if (!RELIGION) missingFields.push("RELIGION");
+    if (!SOURCE_OF_REG) missingFields.push("SOURCE_OF_REG");
+    if (!SKILLS) missingFields.push("SKILLS");
+    if (!ppimg && !TRAN_ID) missingFields.push("ppimg");
+    if (!cv && !TRAN_ID) missingFields.push("cv");
+    if (!adhar && !TRAN_ID) missingFields.push("adhar");
+
+    if (missingFields.length > 0) {
+      // return res.status(500).json({ error: "One or more required fields are missing.", missingFields });
+    }
+
+    // Handle file uploads and updates
+    const fileFields = {
+      ppimg: ppimg,
+      cv: cv,
+      adhar: adhar,
+      pancard: pancard,
+      salslip: salslip,
+      explett: explett,
+    };
+
+    for (const [fieldName, file] of Object.entries(fileFields)) {
+      if (file) {
+        const EMP_DOCS_data = await uploadImages(
+          [file],
+          req.headers.compcode.split("-")[0].toUpperCase(),
+          req.body.NAME,
+        );
+        const update = `update DOC_UPLOAD set export_type = 33 WHERE TRAN_ID = '${newtranid}' AND SRNO = '${Object.keys(fileFields).indexOf(fieldName) + 1
+          }'`;
+        const upload = `INSERT INTO DOC_UPLOAD (Doc_Type, TRAN_ID, SRNO, path, File_Name, User_Name, Upload_Date, Export_type)
+        VALUES ('NCR', '${newtranid}', '${Object.keys(fileFields).indexOf(fieldName) + 1
+          }', '${EMP_DOCS_data[0].DOC_PATH}', '${EMP_DOCS_data[0].DOC_NAME
+          }', '${NAME}', CONVERT(varchar, GETDATE(), 3) + ' ' + CONVERT(varchar, GETDATE(), 8), '1')`;
+
+        await sequelize.query(update);
+        await sequelize.query(upload);
+      }
+    }
+
+    let whereClauses = [];
+    let replacements = { TRAN_ID }; // base replacement
+
+    if (EMAIL) {
+      whereClauses.push("EMAIL = :EMAIL");
+      replacements.EMAIL = EMAIL.trim();
+    }
+    if (MOB_NO) {
+      whereClauses.push("MOB_NO = :MOB_NO");
+      replacements.MOB_NO = MOB_NO.trim();
+    }
+    if (AADHAR_NO) {
+      whereClauses.push("AADHAR_NO = :AADHAR_NO");
+      replacements.AADHAR_NO = AADHAR_NO.trim();
+    }
+    if (Emgy_Mob_No) {
+      whereClauses.push("Emgy_Mob_No = :Emgy_Mob_No");
+      replacements.Emgy_Mob_No = Emgy_Mob_No.trim();
+    }
+    replacements.LOC_CODE = LOC_CODE;
+
+    if (whereClauses.length > 0) {
+      const duplicateCheckSQL = `
+        SELECT * FROM NEW_JOINING
+        WHERE TRAN_ID != :TRAN_ID  AND LOC_CODE = :LOC_CODE AND (${whereClauses.join(" OR ")})
+      `;
+
+      const [duplicates] = await sequelize.query(duplicateCheckSQL, {
+        replacements,
+      });
+
+      let duplicateFields = [];
+
+      duplicates.forEach((entry) => {
+        if (entry.MOB_NO === MOB_NO && !duplicateFields.includes("MOBILE NO")) {
+          duplicateFields.push("MOBILE NO");
+        }
+
+        if (
+          entry.EMAIL?.trim() === EMAIL?.trim() &&
+          !duplicateFields.includes("EMAIL")
+        ) {
+          duplicateFields.push("EMAIL");
+        }
+
+        if (
+          AADHAR_NO &&
+          entry.AADHAR_NO?.trim() === AADHAR_NO?.trim() &&
+          !duplicateFields.includes("AADHAR CARD NUMBER")
+        ) {
+          duplicateFields.push("AADHAR CARD NUMBER");
+        }
+
+        if (
+          Emgy_Mob_No &&
+          entry.Emgy_Mob_No?.trim() === Emgy_Mob_No?.trim() &&
+          !duplicateFields.includes("EMERGENCY MOBILE NUMBER")
+        ) {
+          duplicateFields.push("EMERGENCY MOBILE NUMBER");
+        }
+      });
+
+      if (duplicateFields.length > 0) {
+        return res.status(409).json({
+          error: "Duplicate entry found.",
+          duplicateFields,
+          message: `Duplicate field(s): ${duplicateFields.join(", ")} already used.`,
+        });
+      }
+    }
+
+    const query = TRAN_ID
+      ? `UPDATE NEW_JOINING SET
+        NAME = '${NAME}', MOB_NO = '${MOB_NO}', WHATSAPP_NO = '${WHATSAPP_NO}', ADDRESS = ${ADDRESS ? `'${esc(ADDRESS)}'` : "NULL"}, STATE = ${STATE && !isNaN(STATE) ? Number(STATE) : "NULL"}, CITY = '${CITY}',Emgy_Mob_No ='${Emgy_Mob_No}',Emgy_No ='${Emgy_No}',
+        HIGH_QUAL = '${HIGH_QUAL}', PASSING_PER = ${PASSING_PER && !isNaN(PASSING_PER) ? Number(PASSING_PER) : "NULL"}, FATHERS_NAME =  ${FATHERS_NAME ? `'${esc(FATHERS_NAME)}'` : "NULL"},   GENDER = '${GENDER}', MOTHERS_NAME =  ${MOTHERS_NAME ? `'${esc(MOTHERS_NAME)}'` : "NULL"},
+        EXP_IN_YEAR = ${EXP_IN_YEAR && !isNaN(EXP_IN_YEAR) ? Number(EXP_IN_YEAR) : "NULL"}, CURRENT_CTC = ${CURRENT_CTC && !isNaN(CURRENT_CTC) ? Number(CURRENT_CTC) : "NULL"}, LOC_CODE = ${LOC_CODE && !isNaN(LOC_CODE) ? Number(LOC_CODE) : "NULL"}, DESIGNATION = '${DESIGNATION}', EMAIL = ${EMAIL ? `'${esc(EMAIL)}'` : "NULL"},
+        AADHAR_NO = '${AADHAR_NO}', DOB = ${DOB}, RELIGION = '${RELIGION}', APPLICATION_DATE = getdate(), INT_STATUS = 1, SOURCE_OF_REG = ${SOURCE_OF_REG && !isNaN(SOURCE_OF_REG) ? Number(SOURCE_OF_REG) : "NULL"},
+        CATEGORY='${CATEGORY}',
+        DRIVE='${DRIVE}',
+        SKILLS = '${esc(SKILLS)}',EXPECTED_CTC = ${EXPECTED_CTC && !isNaN(EXPECTED_CTC) ? Number(EXPECTED_CTC) : "NULL"},
+        SUB_SOURCE = '${SUB_SOURCE || ""}',SUITABLE_DESIGNATION = '${SUITABLE_DESIGNATION || ""}', CLUSTER = '${CLUSTER}',CHANNEL = '${CHANNEL}'
+      WHERE TRAN_ID = '${TRAN_ID}'`
+      : `INSERT INTO NEW_JOINING
+        (TRAN_ID, NAME, MOB_NO, WHATSAPP_NO, ADDRESS, STATE, CITY,Emgy_Mob_No,Emgy_No,
+        HIGH_QUAL, PASSING_PER, FATHERS_NAME, GENDER, MOTHERS_NAME, EXP_IN_YEAR,
+        CURRENT_CTC, LOC_CODE, DESIGNATION, EMAIL, AADHAR_NO, DOB, RELIGION, APPLICATION_DATE, INT_STATUS, SOURCE_OF_REG, SKILLS,CASTE,CATEGORY,DRIVE,
+        EXPECTED_CTC,SUB_SOURCE,SUITABLE_DESIGNATION,CLUSTER,CHANNEL)
+      VALUES
+        ('${TRAN_ID}', '${esc(NAME)}', '${MOB_NO}', '${WHATSAPP_NO}', '${esc(ADDRESS)}',${STATE && !isNaN(STATE) ? Number(STATE) : "NULL"}, '${esc(CITY)}',
+        '${Emgy_Mob_No}',  
+'${Emgy_No}',
+        '${HIGH_QUAL}',${PASSING_PER && !isNaN(PASSING_PER) ? Number(PASSING_PER) : "NULL"}, ${FATHERS_NAME ? `'${esc(FATHERS_NAME)}'` : "NULL"}, '${GENDER}', '${esc(MOTHERS_NAME)}', ${EXP_IN_YEAR && !isNaN(EXP_IN_YEAR) ? Number(EXP_IN_YEAR) : "NULL"},
+        ${CURRENT_CTC && !isNaN(CURRENT_CTC) ? Number(CURRENT_CTC) : "NULL"}, ${LOC_CODE && !isNaN(LOC_CODE) ? Number(LOC_CODE) : "NULL"}, '${DESIGNATION}', '${esc(EMAIL)}', '${AADHAR_NO}', ${DOB}, '${RELIGION}', getdate() ,1,${SOURCE_OF_REG && !isNaN(SOURCE_OF_REG) ? Number(SOURCE_OF_REG) : "NULL"},'${SKILLS}','${CASTE}','${CATEGORY}','${DRIVE}',
+        ${EXPECTED_CTC && !isNaN(EXPECTED_CTC) ? Number(EXPECTED_CTC) : "NULL"},'${SUB_SOURCE || ""}',
+        '${SUITABLE_DESIGNATION || ""}', ${CLUSTER && !isNaN(CLUSTER) ? Number(CLUSTER) : "NULL"},${CHANNEL && !isNaN(CHANNEL) ? Number(CHANNEL) : "NULL"}
+          )`;
+    const Tbl_Type = {
+      EmpExperience: 1,
+      EmpEdu: 2,
+      EmpItSkill: 3,
+      EmpLang: 4,
+      References: 5,
+      EmpNominee: 6,
+    };
+    let dataWithMeta = [];
+    const createdBy = NAME;
+    const tranId = TRAN_ID;
+    Object.keys(req.body).forEach((key, index) => {
+      // Check if the value is an array
+      if (Tbl_Type[key]) {
+        const tblType = Tbl_Type[key];
+        JSON.parse(req.body[key]).forEach((item, i) => {
+          if (Object.keys(item).length) {
+            // Only process non-empty objects
+            dataWithMeta.push({
+              ...item,
+              Tbl_Type: tblType,
+              Created_by: createdBy,
+              SNo: i + 1,
+              SRNO: tranId,
+            });
+          }
+        });
+      }
+    });
+    const InterviewSideTables = _InterviewSideTables(sequelize, DataTypes);
+    await InterviewSideTables.destroy({
+      where: {
+        SRNO: tranId,
+      },
+    });
+    await InterviewSideTables.bulkCreate(dataWithMeta);
+    await sequelize.query(query);
+
+    res.send({ success: "Data processed successfully" });
+  } catch (err) {
+    console.log(err);
+    // ----------- HANDLE STRING TRUNCATION ERROR -----------
+    if (err.number === 2628) {
+      return res.status(404).json({
+        error: "DATA_TOO_LARGE",
+        message:
+          err.original?.message || "String or binary data would be truncated.",
+        column: extractColumn(err.original?.message),
+      });
+    }
+
+    // ----------- HANDLE OTHER SQL ERRORS -----------
+    return res.status(500).json({
+      error: "SERVER_ERROR",
+      message: err.original?.message || err.message,
+      sql: err.sql, // send the SQL that caused the error
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};

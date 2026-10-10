@@ -17,7 +17,8 @@ const authenticateUser = (req, res, next) => {
     req.path.includes("/panAndAdharApi/digilocker/callback/") || 
     req.path.includes("/quotation/streamRecording/") || 
     req.path.includes("/quotation/callWebhook") || 
-    req.path.startsWith("/scheduler/run")
+    req.path.startsWith("/scheduler/run") ||
+    req.path.startsWith("/test-cron")
   ) {
     return next();
   }

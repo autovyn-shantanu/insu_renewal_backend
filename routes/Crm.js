@@ -26,6 +26,9 @@ const { QueryTypes } = require("sequelize");
 const { Insu_Renewal_Raw_Data } = require("../models/Insu_Renewal_Raw_Data")
 const { SendWhatsAppMessgae } = require("./user");
 const { _MiscMst } = require("../models/MiscMst");
+const { v4: uuidv4 } = require("uuid");
+const path = require("path");
+
 
 exports.downloadInsuranceRenualSampleExcel = async (req, res) => {
   const wb = new ExcelJS.Workbook();
@@ -99,7 +102,7 @@ exports.importInsuRenewalExcel = async function (req, res, next) {
     const excelFile = req.files?.["excel"]?.[0] || req.file;
     if (!excelFile)
       return res.status(400).send({ Message: "No file uploaded" });
-    
+
     const workbook = xlsx.read(excelFile.buffer, {
       type: "buffer",
       cellDates: false,  // ✅ Changed to false (like Warranty)
@@ -4235,7 +4238,7 @@ exports.bonvoiceWebhook = async function bonvoiceWebhook(req, res) {
       // 1) Get lead_id from your DB mapping table (call_webhook_dtl)
       const { QueryTypes } = require("sequelize");
       const mapRows = await sequelize.query(
-      `SELECT TOP 1
+        `SELECT TOP 1
     lead_id,
     phone_number,
     callee_name,
@@ -5856,7 +5859,7 @@ exports.makeInsuranceRenewalCall = async function (req, res) {
     if (sequelize) {
       try {
         await sequelize.close();
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 };
@@ -10842,53 +10845,25 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
 
   let Export_Type;
 
-  if (App_Type === "Mobile App") {
+  if (App_Type === "User" || App_Type === "USER & HR") {
     Export_Type = 1;
-  } else if (App_Type === "Web App") {
+  } else if (App_Type === "HR") {
     Export_Type = 2;
+  } else if (App_Type === "Deactive") {
+    Export_Type = 33;
   } else {
     return res.status(400).send({
       success: false,
-      message: "Invalid App_Type. Select Mobile App or Web App.",
+      message: "Invalid App_Type. Select USER & HR or HR.",
     });
   }
 
   // ---------------------------------------------------------
-  // In-Time / Out-Time Status Validation
+  // In-Time / Out-Time / Monthly Leave Limit & Leave Value Validation
   //
-  // Misc_Num1 = In-Time Status
-  // Misc_Num2 = Out-Time Status
-  //
-  // 0 = Actual
-  // 1 = Shift Time
-  // 2 = Not Required
+  // Misc_Num1 = Monthly Leave Limit Count (Max leaves in a month)
+  // Misc_Num2 = Leave Value (Matches Misc_Dtl3)
   // ---------------------------------------------------------
-
-  if (
-    Misc_Num1 !== null &&
-    Misc_Num1 !== undefined &&
-    Misc_Num1 !== "" &&
-    ![0, 1, 2].includes(Number(Misc_Num1))
-  ) {
-    return res.status(400).send({
-      success: false,
-      message:
-        "Invalid Misc_Num1. Allowed values are 0 (Actual), 1 (Shift Time), 2 (Not Required).",
-    });
-  }
-
-  if (
-    Misc_Num2 !== null &&
-    Misc_Num2 !== undefined &&
-    Misc_Num2 !== "" &&
-    ![0, 1, 2].includes(Number(Misc_Num2))
-  ) {
-    return res.status(400).send({
-      success: false,
-      message:
-        "Invalid Misc_Num2. Allowed values are 0 (Actual), 1 (Shift Time), 2 (Not Required).",
-    });
-  }
 
   // ---------------------------------------------------------
   // Assessable Column Validation
@@ -10940,65 +10915,108 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
     console.log("Transaction started");
 
     // -------------------------------------------------------
-    // Duplicate Policy Check
-    // Same Policy Name + Same Location
+    // Determine Target Misc_Code & Check if Record Already Exists
     // -------------------------------------------------------
+    let targetMiscCode = null;
+    let isExplicitCode = false;
 
-    const [Check] = await sequelize.query(
-      `
-      SELECT Misc_Code
-      FROM Misc_Mst
-      WHERE
-        UPPER(LTRIM(RTRIM(Misc_Name))) =
-        UPPER(LTRIM(RTRIM(:Misc_Name)))
-        AND Misc_Type = :Misc_Type
-        AND Loc_Code = :Loc_Code
-        AND ISNULL(Export_Type, 0) <> 33
-      `,
-      {
-        replacements: {
-          Misc_Name: Misc_Name.trim(),
-          Misc_Type: Misc_Type,
-          Loc_Code: Number(Loc_Code),
-        },
-        transaction: t,
-      }
-    );
-
-    if (Check.length > 0) {
-      await t.rollback();
-
-      return res.status(409).send({
-        success: false,
-        message: "This Leave/Mispunch Policy Already Exist",
-      });
+    if (
+      BodyData.Misc_Code !== undefined &&
+      BodyData.Misc_Code !== null &&
+      BodyData.Misc_Code !== "" &&
+      Number(BodyData.Misc_Code) > 0
+    ) {
+      targetMiscCode = Number(BodyData.Misc_Code);
+      isExplicitCode = true;
     }
 
-    // -------------------------------------------------------
-    // Generate Misc_Code
-    //
-    // Misc_Code is NOT an identity column.
-    // Therefore API will generate it manually.
-    // -------------------------------------------------------
+    let existingRecord = null;
 
-    const [MaxCodeResult] = await sequelize.query(
-      `
-      SELECT ISNULL(MAX(Misc_Code), 0) AS MaxMiscCode
-      FROM Misc_Mst
-      WHERE Misc_Type = :Misc_Type
-      `,
-      {
-        replacements: {
-          Misc_Type: Misc_Type,
-        },
-        transaction: t,
+    if (isExplicitCode) {
+      const [ExistingByCode] = await sequelize.query(
+        `
+        SELECT Misc_Code, UTD, Export_Type
+        FROM Misc_Mst
+        WHERE
+          Misc_Type = :Misc_Type
+          AND Loc_Code = :Loc_Code
+          AND Misc_Code = :Misc_Code
+        `,
+        {
+          replacements: {
+            Misc_Type: Misc_Type,
+            Loc_Code: Number(Loc_Code),
+            Misc_Code: targetMiscCode,
+          },
+          transaction: t,
+        }
+      );
+
+      if (ExistingByCode.length > 0) {
+        existingRecord = ExistingByCode[0];
       }
-    );
+    } else {
+      const [ExistingByName] = await sequelize.query(
+        `
+        SELECT Misc_Code, UTD, Export_Type
+        FROM Misc_Mst
+        WHERE
+          UPPER(LTRIM(RTRIM(Misc_Name))) = UPPER(LTRIM(RTRIM(:Misc_Name)))
+          AND Misc_Type = :Misc_Type
+          AND Loc_Code = :Loc_Code
+          AND ISNULL(Export_Type, 0) <> 33
+        `,
+        {
+          replacements: {
+            Misc_Name: Misc_Name.trim(),
+            Misc_Type: Misc_Type,
+            Loc_Code: Number(Loc_Code),
+          },
+          transaction: t,
+        }
+      );
 
-    const newMiscCode =
-      Number(MaxCodeResult[0]?.MaxMiscCode || 0) + 1;
+      if (ExistingByName.length > 0) {
+        existingRecord = ExistingByName[0];
+        targetMiscCode = existingRecord.Misc_Code;
+      }
+    }
 
-    console.log("Generated Misc_Code:", newMiscCode);
+    // List of reserved Leave Misc_Codes
+    const RESERVED_LEAVE_CODES = [4, 5, 6, 9, 10, 104, 120, 121, 122, 123];
+
+    // If still no targetMiscCode, generate next available code skipping reserved leave codes and existing codes
+    if (!targetMiscCode) {
+      const [ExistingCodesResult] = await sequelize.query(
+        `
+        SELECT DISTINCT Misc_Code
+        FROM Misc_Mst
+        WHERE Misc_Type = :Misc_Type
+        `,
+        {
+          replacements: {
+            Misc_Type: Misc_Type,
+          },
+          transaction: t,
+        }
+      );
+
+      const existingCodesSet = new Set(
+        ExistingCodesResult.map((row) => Number(row.Misc_Code))
+      );
+
+      let candidateCode = 1;
+      while (
+        existingCodesSet.has(candidateCode) ||
+        RESERVED_LEAVE_CODES.includes(candidateCode)
+      ) {
+        candidateCode++;
+      }
+
+      targetMiscCode = candidateCode;
+    }
+
+    console.log("Assigned/Target Misc_Code:", targetMiscCode, "Existing Record found:", !!existingRecord);
 
     // -------------------------------------------------------
     // Prepare Assessable Column
@@ -11058,85 +11076,156 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
 
     const miscDtl1 =
       Misc_Dtl1 !== undefined &&
-      Misc_Dtl1 !== null &&
-      Misc_Dtl1 !== ""
+        Misc_Dtl1 !== null &&
+        Misc_Dtl1 !== ""
         ? Misc_Dtl1
         : null;
 
     const miscDtl2 =
       Misc_Dtl2 !== undefined &&
-      Misc_Dtl2 !== null &&
-      Misc_Dtl2 !== ""
+        Misc_Dtl2 !== null &&
+        Misc_Dtl2 !== ""
         ? Misc_Dtl2
         : null;
 
     const miscDtl3 =
       Misc_Dtl3 !== undefined &&
-      Misc_Dtl3 !== null &&
-      Misc_Dtl3 !== ""
+        Misc_Dtl3 !== null &&
+        Misc_Dtl3 !== ""
         ? Misc_Dtl3
         : null;
 
     const ccGroup =
       CC_Group !== undefined &&
-      CC_Group !== null &&
-      CC_Group !== ""
+        CC_Group !== null &&
+        CC_Group !== ""
         ? CC_Group
         : null;
 
     const ccLedg =
       CC_Ledg !== undefined &&
-      CC_Ledg !== null &&
-      CC_Ledg !== ""
+        CC_Ledg !== null &&
+        CC_Ledg !== ""
         ? CC_Ledg
         : null;
 
     const minValue =
       MIN_VALUE !== undefined &&
-      MIN_VALUE !== null &&
-      MIN_VALUE !== ""
+        MIN_VALUE !== null &&
+        MIN_VALUE !== ""
         ? MIN_VALUE
         : null;
 
     const continuousMax =
       Continuous_Max !== undefined &&
-      Continuous_Max !== null &&
-      Continuous_Max !== ""
+        Continuous_Max !== null &&
+        Continuous_Max !== ""
         ? Continuous_Max
         : null;
 
     const isCarry =
       is_carry !== undefined &&
-      is_carry !== null &&
-      is_carry !== ""
-        ? is_carry
+        is_carry !== null &&
+        is_carry !== "" &&
+        (Number(is_carry) === 1 || is_carry === "1")
+        ? 1
         : null;
 
     const disBackDate =
       dis_back_date !== undefined &&
-      dis_back_date !== null &&
-      dis_back_date !== ""
+        dis_back_date !== null &&
+        dis_back_date !== ""
         ? dis_back_date
         : null;
 
-    // -------------------------------------------------------
-    // INSERT
-    //
-    // Misc_Code -> Manually inserted
-    // UTD       -> NOT inserted because it is IDENTITY
-    //
-    // Export_Type:
-    // Mobile App = 1
-    // Web App    = 2
-    //
-    // Misc_Num1:
-    // In-Time Status
-    //
-    // Misc_Num2:
-    // Out-Time Status
-    // -------------------------------------------------------
+    if (existingRecord) {
+      if (Number(existingRecord.Export_Type) === 33) {
+        console.log("Deactivated record found for Misc_Code:", targetMiscCode, ". Reactivating with new values...");
 
-    console.log("Starting Misc_Mst insert");
+        await sequelize.query(
+          `
+          UPDATE Misc_Mst
+          SET
+            Misc_Name = :Misc_Name,
+            Misc_Abbr = :Misc_Abbr,
+            Misc_Dtl1 = :Misc_Dtl1,
+            Misc_Dtl2 = :Misc_Dtl2,
+            Misc_Dtl3 = :Misc_Dtl3,
+            Misc_Num1 = :Misc_Num1,
+            Misc_Num2 = :Misc_Num2,
+            CC_Group = :CC_Group,
+            CC_Ledg = :CC_Ledg,
+            Assessable_Column = :Assessable_Column,
+            MIN_VALUE = :MIN_VALUE,
+            Continuous_Max = :Continuous_Max,
+            is_carry = :is_carry,
+            dis_back_date = :dis_back_date,
+            Export_Type = :Export_Type
+          WHERE
+            Misc_Type = :Misc_Type
+            AND Loc_Code = :Loc_Code
+            AND Misc_Code = :Misc_Code
+          `,
+          {
+            replacements: {
+              Misc_Type: Misc_Type,
+              Misc_Code: targetMiscCode,
+              Misc_Name: Misc_Name.trim().toUpperCase(),
+              Misc_Abbr: Misc_Abbr.trim(),
+              Misc_Dtl1: miscDtl1,
+              Misc_Dtl2: miscDtl2,
+              Misc_Dtl3: miscDtl3,
+              Misc_Num1: miscNum1Value,
+              Misc_Num2: miscNum2Value,
+              CC_Group: ccGroup,
+              CC_Ledg: ccLedg,
+              Assessable_Column: assessableValue,
+              MIN_VALUE: minValue,
+              Continuous_Max: continuousMax,
+              is_carry: isCarry,
+              dis_back_date: disBackDate,
+              Export_Type: Export_Type,
+              Loc_Code: Number(Loc_Code),
+            },
+            transaction: t,
+            logging: console.log,
+          }
+        );
+
+        await t.commit();
+        console.log("Transaction committed successfully (reactivated)");
+
+        return res.status(200).send({
+          success: true,
+          message: "Leave/Mispunch Policy Saved Successfully",
+          data: {
+            Misc_Type: Misc_Type,
+            Misc_Code: targetMiscCode,
+            Misc_Name: Misc_Name.trim().toUpperCase(),
+            Misc_Abbr: Misc_Abbr.trim(),
+            Loc_Code: Number(Loc_Code),
+            Misc_Num1: miscNum1Value,
+            Misc_Num2: miscNum2Value,
+            Assessable_Column: assessableValue,
+            MIN_VALUE: minValue,
+            Continuous_Max: continuousMax,
+            is_carry: isCarry,
+            dis_back_date: disBackDate,
+            Export_Type: Export_Type,
+          },
+        });
+      } else {
+        console.log("Record already exists and active for Misc_Code:", targetMiscCode, "Rejecting save, requesting update");
+        await t.rollback();
+
+        return res.status(409).send({
+          success: false,
+          message: "This Leave Type / Policy already exists in this location. Please use the Update button to modify it.",
+        });
+      }
+    }
+
+    console.log("Starting Misc_Mst insert for Misc_Code:", targetMiscCode);
 
     await sequelize.query(
       `
@@ -11188,51 +11277,30 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
       {
         replacements: {
           Misc_Type: Misc_Type,
-
-          Misc_Code: newMiscCode,
-
+          Misc_Code: targetMiscCode,
           Misc_Name: Misc_Name.trim().toUpperCase(),
-
           Misc_Abbr: Misc_Abbr.trim(),
-
           Misc_Dtl1: miscDtl1,
-
           Misc_Dtl2: miscDtl2,
-
           Misc_Dtl3: miscDtl3,
-
-          // In-Time Status
           Misc_Num1: miscNum1Value,
-
-          // Out-Time Status
           Misc_Num2: miscNum2Value,
-
           CC_Group: ccGroup,
-
           CC_Ledg: ccLedg,
-
           Assessable_Column: assessableValue,
-
           MIN_VALUE: minValue,
-
           Continuous_Max: continuousMax,
-
           is_carry: isCarry,
-
           dis_back_date: disBackDate,
-
           Export_Type: Export_Type,
-
           Loc_code: Number(Loc_Code),
         },
-
         transaction: t,
-
         logging: console.log,
       }
     );
 
-    console.log("Misc_Mst insert successful");
+    console.log("Misc_Mst insert successful for Misc_Code:", targetMiscCode);
 
     // -------------------------------------------------------
     // Commit
@@ -11253,7 +11321,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
       data: {
         Misc_Type: Misc_Type,
 
-        Misc_Code: newMiscCode,
+        Misc_Code: targetMiscCode,
 
         Misc_Name: Misc_Name.trim().toUpperCase(),
 
@@ -11332,6 +11400,374 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
 };
 
 // ============================================================
+// UPDATE LEAVE / MISPUNCH POLICY
+// ============================================================
+exports.updateLeaveMispunchPolicy = async function (req, res) {
+  const BodyData = req.body;
+
+  console.log(BodyData, "Update Leave/Mispunch Policy req.body");
+
+  const {
+    Misc_Code,
+    UTD,
+    Misc_Name,
+    Misc_Abbr,
+    Misc_Dtl1,
+    Misc_Dtl2,
+    Misc_Dtl3,
+    Misc_Num1,
+    Misc_Num2,
+    Loc_Code,
+    CC_Group,
+    CC_Ledg,
+    Assessable_Column,
+    MIN_VALUE,
+    Continuous_Max,
+    is_carry,
+    dis_back_date,
+    App_Type,
+  } = BodyData;
+
+  // ---------------------------------------------------------
+  // Basic Validation
+  // ---------------------------------------------------------
+
+  if (Misc_Code === undefined || Misc_Code === null || Misc_Code === "") {
+    return res.status(400).send({
+      success: false,
+      message: "Misc_Code is required for update",
+    });
+  }
+
+  if (!Misc_Name || !Misc_Name.trim()) {
+    return res.status(400).send({
+      success: false,
+      message: "Policy Name is required",
+    });
+  }
+
+  if (!Misc_Abbr || !Misc_Abbr.trim()) {
+    return res.status(400).send({
+      success: false,
+      message: "Policy Status is required",
+    });
+  }
+
+  if (
+    Loc_Code === undefined ||
+    Loc_Code === null ||
+    Loc_Code === ""
+  ) {
+    return res.status(400).send({
+      success: false,
+      message: "Location is required",
+    });
+  }
+
+  // ---------------------------------------------------------
+  // App Type
+  // Mobile App = Export_Type 1
+  // Web App    = Export_Type 2
+  // ---------------------------------------------------------
+
+  let Export_Type;
+
+  if (App_Type === "User" || App_Type === "USER & HR") {
+    Export_Type = 1;
+  } else if (App_Type === "HR") {
+    Export_Type = 2;
+  } else if (App_Type === "Deactive") {
+    Export_Type = 33;
+  } else {
+    return res.status(400).send({
+      success: false,
+      message: "Invalid Policy Type. Select USER&HR or HR.",
+    });
+  }
+
+  // ---------------------------------------------------------
+  // In-Time / Out-Time / Monthly Leave Limit & Leave Value Validation
+  //
+  // Misc_Num1 = Monthly Leave Limit Count (Max leaves in a month)
+  // Misc_Num2 = Leave Value (Matches Misc_Dtl3)
+  // ---------------------------------------------------------
+
+  // ---------------------------------------------------------
+  // Assessable Column Validation
+  // ---------------------------------------------------------
+
+  if (
+    Assessable_Column !== null &&
+    Assessable_Column !== undefined &&
+    Assessable_Column !== "" &&
+    ![1, 2, 3, 4].includes(Number(Assessable_Column))
+  ) {
+    return res.status(400).send({
+      success: false,
+      message:
+        "Invalid Assessable_Column. Allowed values are NULL (Mispunch), 1 (Full Day Leave), 2 (Half Day Leave), 3 (Full Leave Without Payment), 4 (Half Day Leave Without Pay).",
+    });
+  }
+
+  const Misc_Type = 92;
+
+  let sequelize;
+  let t;
+
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+
+    t = await sequelize.transaction();
+
+    // -------------------------------------------------------
+    // Duplicate Policy Check (Another record with same name & location but different Misc_Code)
+    // Only check if not deactivating (Export_Type !== 33)
+    // -------------------------------------------------------
+
+    if (Export_Type !== 33) {
+      const [Check] = await sequelize.query(
+        `
+        SELECT Misc_Code
+        FROM Misc_Mst
+        WHERE
+          UPPER(LTRIM(RTRIM(Misc_Name))) = UPPER(LTRIM(RTRIM(:Misc_Name)))
+          AND Misc_Type = :Misc_Type
+          AND Loc_Code = :Loc_Code
+          AND Misc_Code <> :Misc_Code
+          AND ISNULL(Export_Type, 0) <> 33
+        `,
+        {
+          replacements: {
+            Misc_Name: Misc_Name.trim(),
+            Misc_Type: Misc_Type,
+            Loc_Code: Number(Loc_Code),
+            Misc_Code: Number(Misc_Code),
+          },
+          transaction: t,
+        }
+      );
+
+      if (Check.length > 0) {
+        await t.rollback();
+
+        return res.status(409).send({
+          success: false,
+          message: "Another Leave/Mispunch Policy with this name already exists in this location",
+        });
+      }
+    }
+
+    // -------------------------------------------------------
+    // Prepare Values
+    // -------------------------------------------------------
+
+    let assessableValue = null;
+    if (
+      Assessable_Column !== null &&
+      Assessable_Column !== undefined &&
+      Assessable_Column !== ""
+    ) {
+      assessableValue = Number(Assessable_Column);
+    }
+
+    let miscNum1Value = null;
+    if (
+      Misc_Num1 !== null &&
+      Misc_Num1 !== undefined &&
+      Misc_Num1 !== ""
+    ) {
+      miscNum1Value = Number(Misc_Num1);
+    }
+
+    let miscNum2Value = null;
+    if (
+      Misc_Num2 !== null &&
+      Misc_Num2 !== undefined &&
+      Misc_Num2 !== ""
+    ) {
+      miscNum2Value = Number(Misc_Num2);
+    }
+
+    const miscDtl1 =
+      Misc_Dtl1 !== undefined &&
+        Misc_Dtl1 !== null &&
+        Misc_Dtl1 !== ""
+        ? Misc_Dtl1
+        : null;
+
+    const miscDtl2 =
+      Misc_Dtl2 !== undefined &&
+        Misc_Dtl2 !== null &&
+        Misc_Dtl2 !== ""
+        ? Misc_Dtl2
+        : null;
+
+    const miscDtl3 =
+      Misc_Dtl3 !== undefined &&
+        Misc_Dtl3 !== null &&
+        Misc_Dtl3 !== ""
+        ? Misc_Dtl3
+        : null;
+
+    const ccGroup =
+      CC_Group !== undefined &&
+        CC_Group !== null &&
+        CC_Group !== ""
+        ? CC_Group
+        : null;
+
+    const ccLedg =
+      CC_Ledg !== undefined &&
+        CC_Ledg !== null &&
+        CC_Ledg !== ""
+        ? CC_Ledg
+        : null;
+
+    const minValue =
+      MIN_VALUE !== undefined &&
+        MIN_VALUE !== null &&
+        MIN_VALUE !== ""
+        ? MIN_VALUE
+        : null;
+
+    const continuousMax =
+      Continuous_Max !== undefined &&
+        Continuous_Max !== null &&
+        Continuous_Max !== ""
+        ? Continuous_Max
+        : null;
+
+    const isCarry =
+      is_carry !== undefined &&
+        is_carry !== null &&
+        is_carry !== "" &&
+        (Number(is_carry) === 1 || is_carry === "1")
+        ? 1
+        : null;
+
+    const disBackDate =
+      dis_back_date !== undefined &&
+        dis_back_date !== null &&
+        dis_back_date !== ""
+        ? dis_back_date
+        : null;
+
+    // -------------------------------------------------------
+    // UPDATE
+    // Same Misc_Code is updated, no new Misc_Code generated
+    // -------------------------------------------------------
+
+    let whereClause = `WHERE Misc_Type = :Misc_Type AND Misc_Code = :Misc_Code`;
+    const replacements = {
+      Misc_Type: Misc_Type,
+      Misc_Code: Number(Misc_Code),
+      Misc_Name: Misc_Name.trim().toUpperCase(),
+      Misc_Abbr: Misc_Abbr.trim(),
+      Misc_Dtl1: miscDtl1,
+      Misc_Dtl2: miscDtl2,
+      Misc_Dtl3: miscDtl3,
+      Misc_Num1: miscNum1Value,
+      Misc_Num2: miscNum2Value,
+      CC_Group: ccGroup,
+      CC_Ledg: ccLedg,
+      Assessable_Column: assessableValue,
+      MIN_VALUE: minValue,
+      Continuous_Max: continuousMax,
+      is_carry: isCarry,
+      dis_back_date: disBackDate,
+      Export_Type: Export_Type,
+      Loc_code: Number(Loc_Code),
+    };
+
+    if (UTD) {
+      whereClause += ` AND UTD = :UTD`;
+      replacements.UTD = Number(UTD);
+    }
+
+    await sequelize.query(
+      `
+      UPDATE Misc_Mst
+      SET
+        Misc_Name = :Misc_Name,
+        Misc_Abbr = :Misc_Abbr,
+        Misc_Dtl1 = :Misc_Dtl1,
+        Misc_Dtl2 = :Misc_Dtl2,
+        Misc_Dtl3 = :Misc_Dtl3,
+        Misc_Num1 = :Misc_Num1,
+        Misc_Num2 = :Misc_Num2,
+        CC_Group = :CC_Group,
+        CC_Ledg = :CC_Ledg,
+        Assessable_Column = :Assessable_Column,
+        MIN_VALUE = :MIN_VALUE,
+        Continuous_Max = :Continuous_Max,
+        is_carry = :is_carry,
+        dis_back_date = :dis_back_date,
+        Export_Type = :Export_Type,
+        Loc_code = :Loc_code
+      ${whereClause}
+      `,
+      {
+        replacements,
+        transaction: t,
+        logging: console.log,
+      }
+    );
+
+    await t.commit();
+
+    return res.status(200).send({
+      success: true,
+      message: "Leave/Mispunch Policy Updated Successfully",
+      data: {
+        Misc_Type: Misc_Type,
+        Misc_Code: Number(Misc_Code),
+        Misc_Name: Misc_Name.trim().toUpperCase(),
+        Misc_Abbr: Misc_Abbr.trim(),
+        Loc_Code: Number(Loc_Code),
+        Misc_Num1: miscNum1Value,
+        Misc_Num2: miscNum2Value,
+        Assessable_Column: assessableValue,
+        MIN_VALUE: minValue,
+        Continuous_Max: continuousMax,
+        is_carry: isCarry,
+        dis_back_date: disBackDate,
+        Export_Type: Export_Type,
+      },
+    });
+  } catch (error) {
+    console.log("========================================");
+    console.log("updateLeaveMispunchPolicy ERROR");
+    console.log("========================================");
+    console.log("Error Name:", error?.name);
+    console.log("Error Message:", error?.message);
+    console.log("Error SQL:", error?.sql);
+    console.log("Error Parent:", error?.parent);
+    console.log("Error Original:", error?.original);
+    console.log("Error Stack:", error?.stack);
+
+    if (t) {
+      try {
+        await t.rollback();
+      } catch (rollbackError) {
+        console.log("Transaction rollback error:", rollbackError);
+      }
+    }
+
+    return res.status(500).send({
+      success: false,
+      message: "An error occurred while updating Leave/Mispunch Policy.",
+      error: error?.message || "Unknown database error",
+      sql: error?.sql || null,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+      console.log("Connection has been closed.");
+    }
+  }
+};
+
+// ============================================================
 // GET LEAVE / MISPUNCH POLICIES
 // ============================================================
 exports.getLeaveMispunchPolicies = async function (req, res) {
@@ -11339,7 +11775,12 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
   try {
     sequelize = await dbname(req, req.headers.compcode);
 
-    const Loc_Code = req.body?.Loc_Code || req.query?.Loc_Code || null;
+    const Loc_Code =
+      req.body?.Loc_Code ||
+      req.query?.Loc_Code ||
+      req.headers?.branch ||
+      req.headers?.loc_code ||
+      null;
 
     let query = `
       SELECT 
@@ -11371,8 +11812,18 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
     const replacements = {};
 
     if (Loc_Code) {
-      query += ` AND M.Loc_code = :Loc_Code`;
-      replacements.Loc_Code = Number(Loc_Code);
+      if (typeof Loc_Code === "string" && Loc_Code.includes(",")) {
+        const branches = Loc_Code.split(",")
+          .map((b) => Number(b.trim()))
+          .filter((b) => !isNaN(b));
+        if (branches.length > 0) {
+          query += ` AND M.Loc_code IN (:branches)`;
+          replacements.branches = branches;
+        }
+      } else if (!isNaN(Number(Loc_Code))) {
+        query += ` AND M.Loc_code = :Loc_Code`;
+        replacements.Loc_Code = Number(Loc_Code);
+      }
     }
 
     query += ` ORDER BY M.UTD DESC`;
@@ -11399,3 +11850,1360 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
     }
   }
 };
+
+async function uploadFilesProfileUpdate(files, Comp_Code, Created_by) {
+  try {
+    let dataArray = [];
+    console.log(files, "files")
+    console.log(typeof Comp_Code, Comp_Code);
+    console.log(typeof Created_by, Created_by);
+
+
+    await Promise.all(
+      files?.map(async (file, index) => {
+        // ✅ Detect folder from fieldname
+        let folderName = "others";
+        let misspunch_inout_value;
+        if (file.fieldname.includes("adhar")) {
+          folderName = "adhar";
+          misspunch_inout_value = 2;
+        } else if (file.fieldname.includes("pan")) {
+          folderName = "pan";
+          misspunch_inout_value = 3;
+        } else if (file.fieldname.includes("salarySlip")) {
+          folderName = "salarySlip";
+          misspunch_inout_value = 4;
+        } else if (file.fieldname.includes("profileImage")) {
+          folderName = "profileImage";
+          misspunch_inout_value = 1;
+        } else if (file.fieldname.includes("otherDocument")) {
+          folderName = "otherDocument";
+          misspunch_inout_value = 5;
+        } else if (file.fieldname.includes("faceImage")) {
+          folderName = "faceImage";
+          misspunch_inout_value = 6;
+        }
+
+        // ✅ Construct folder path
+        // const customPath = `${Comp_Code.toLowerCase}/${Created_by}/${folderName.toLowerCase}/`;
+        const customPath = `${Comp_Code.toLowerCase()}/${Created_by}/${folderName.toLowerCase()}/`;
+
+        console.log(customPath, "customPath")
+        const ext = path.extname(file.originalname);
+        const randomUUID = uuidv4();
+        const fileName = randomUUID + ext;
+
+        const formData = new FormData();
+        formData.append("photo", file.buffer, fileName);
+        formData.append("customPath", customPath);
+
+        try {
+          const response = await axios.post(
+            `${FILE_UPLOAD_BASE_URL}/upload-photo`,
+            formData,
+            {
+              headers: formData.getHeaders(),
+            }
+          );
+          console.log(
+            `✔️ Image "${file.originalname}" uploaded successfully to ${folderName}`
+          );
+        } catch (error) {
+          console.error(`❌ Error uploading image ${index}:`, error.message);
+        }
+
+        const data = {
+          SRNO: index,
+          EMP_CODE: Created_by,
+          Created_by: Created_by,
+          DOC_NAME: file.originalname,
+          misspunch_inout: misspunch_inout_value,
+          columndoc_type: "EMPLOYEE",
+          doc_type: folderName,
+          DOC_PATH: `${customPath}${fileName}`,
+        };
+
+        console.log(data, "📦 data");
+        dataArray.push(data);
+      })
+    );
+
+    console.log(dataArray, "✅ Final Uploaded Files Data");
+    return dataArray;
+  } catch (e) {
+    console.log("❌ Upload error:", e);
+  }
+}
+
+function toISOFormat(dateStr) {
+  if (!dateStr || dateStr === "-/-/-") return null;
+
+  const d = new Date(dateStr);
+
+  if (isNaN(d)) return null;
+
+  // Return ISO without converting timezone manually
+  return d.toISOString();
+}
+
+exports.updateEmpProfile = async function (req, res) {
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+    const {
+      pAddress1,
+      pAddress2,
+      pCity,
+      pPinCode,
+      pState,
+      cAddress1,
+      cAddress2,
+      cCity,
+      cPincode,
+      cState,
+      mobileNo,
+      emergencyName,
+      emergencyNumber,
+      panNo,
+      passportNo,
+      passportExpiryDate,
+      bloodGroup,
+      dob,
+      gender,
+      maritialStatus,
+      dom,
+      skills,
+      basicQualification,
+      professionalQualification,
+      fatherName,
+      fatherOccupation,
+      motherName,
+      spouseName,
+      spouseGender,
+      siblingName,
+      siblingContactNumber,
+      previousCompanyName,
+      pCompanyCity,
+      pCompanyContactNumber,
+      pJoiningDate,
+      preEndDate,
+      pDesignation,
+      coporateMailId,
+      dLicenseIssueDate,
+      dLicenseIssuePlace,
+      empHeight,
+      empWeight,
+      alternateMailId,
+      childrenDetails,
+      languageDetails,
+      adharNo,
+      pfNumber,
+      esiNumber,
+      landlineNumber,
+      fatherMobile,
+      motherMobile,
+      spouseMobile,
+      relCode,
+      driving_licence,
+      empCode,
+      LIN_NO,
+      faceEmbedding
+    } = req.body;
+    console.log(req.files, "files");
+    console.log(typeof req.headers.compcode, req.headers.compcode);
+
+
+    const EMP_DOCS_data = await uploadFilesProfileUpdate(
+      req.files,
+      req.headers?.compcode?.split("-")[0].toUpperCase(),
+      empCode
+    );
+    console.log("=== FACE EMBEDDING DEBUG ===");
+    console.log("typeof faceEmbedding:", typeof faceEmbedding);
+    console.log("faceEmbedding value:", faceEmbedding);
+    console.log("faceEmbedding length:", faceEmbedding ? faceEmbedding.length : 0);
+    console.log("============================");
+
+    // Fetch MOB_DOC_APPR flag from COMP_KEYDATA
+    const [keyData] = await sequelize.query(`
+      SELECT TOP 1 ISNULL(MOB_DOC_APPR, 0) AS MOB_DOC_APPR
+      FROM COMP_KEYDATA
+    `);
+    const mobDocAppr = keyData && keyData[0] ? Number(keyData[0].MOB_DOC_APPR) : 0;
+
+    if (mobDocAppr === 0) {
+      const check_data = await sequelize.query(
+        `select * from EMP_DOCS where columndoc_type = 'employee' and EMP_CODE = '${empCode}' AND ISNULL(export_type, 0) < 3`
+      );
+      console.log(EMP_DOCS_data, "EMP_DOCS_data");
+
+      for (const doc of EMP_DOCS_data) {
+        const existingDoc = check_data[0].find(
+          (existing) => existing.Seq_No === doc.misspunch_inout
+        );
+        console.log(existingDoc, "existingDoc");
+
+        if (existingDoc) {
+          await sequelize.query(
+            `
+            UPDATE EMP_DOCS
+            SET
+              DOC_NAME = :docName,
+              DOC_PATH = :docPath,
+              columndoc_type = :docType
+            WHERE
+              EMP_CODE = :empCode
+              And columndoc_type = :docType
+              AND Seq_No = :Seq_No
+          `,
+            {
+              replacements: {
+                docName: doc.DOC_NAME,
+                docPath: doc.DOC_PATH,
+                docType: doc.columndoc_type,
+                empCode: empCode,
+                Seq_No: doc.misspunch_inout,
+              },
+            }
+          );
+        } else {
+          await sequelize.query(
+            `
+            INSERT INTO EMP_DOCS
+            (EMP_CODE, DOC_NAME, DOC_PATH, columndoc_type, Seq_No)
+            VALUES
+            (:empCode, :docName, :docPath, :docType, :Seq_No)
+          `,
+            {
+              replacements: {
+                empCode: empCode,
+                docName: doc.DOC_NAME,
+                docPath: doc.DOC_PATH,
+                docType: doc.columndoc_type,
+                Seq_No: doc.misspunch_inout,
+              },
+            }
+          );
+        }
+      }
+    } else if (mobDocAppr === 1) {
+      if (Array.isArray(EMP_DOCS_data) && EMP_DOCS_data.length > 0) {
+        let empLocation =
+          req.query.Loc_Code ||
+          req.query.locCode ||
+          req.body.Loc_Code ||
+          req.body.locCode ||
+          req.headers.loc_code ||
+          req.headers.branch ||
+          null;
+        if (!empLocation) {
+          const [empLocData] = await sequelize.query(
+            `SELECT TOP 1 LOCATION FROM EMPLOYEEMASTER WHERE EMPCODE = :empCode`,
+            { replacements: { empCode } }
+          );
+          if (empLocData && empLocData.length > 0) {
+            empLocation = empLocData[0].LOCATION;
+          }
+        }
+
+        // Fetch Approval Matrix for EMP_DOC_CHANGE
+        const [matrixData] = await sequelize.query(
+          `SELECT TOP 1
+            approver1_A, approver1_B,
+            approver2_A, approver2_B,
+            approver3_A, approver3_B
+           FROM Approval_Matrix
+           WHERE EMPCODE = :empCode
+             AND module_code = 'EMP_DOC_CHANGE'`,
+          { replacements: { empCode } }
+        );
+        const apprMatrix = matrixData && matrixData.length > 0 ? matrixData[0] : null;
+        const appr1Code = apprMatrix ? (apprMatrix.approver1_A || apprMatrix.approver1_B || null) : null;
+        const appr2Code = apprMatrix ? (apprMatrix.approver2_A || apprMatrix.approver2_B || null) : null;
+        const appr3Code = apprMatrix ? (apprMatrix.approver3_A || apprMatrix.approver3_B || null) : null;
+
+        for (const doc of EMP_DOCS_data) {
+          const docTypeToSave = doc.doc_type || doc.columndoc_type;
+
+          // 1. Purane active documents ka Export_Type = 33 karna
+          await sequelize.query(
+            `
+            UPDATE EMP_DOC_APPROVER
+            SET Export_Type = 33
+            WHERE Emp_Code = :empCode
+              AND Doc_Type = :docType
+              AND (Export_Type = 1 OR Export_Type IS NULL)
+          `,
+            {
+              replacements: {
+                empCode: empCode,
+                docType: docTypeToSave,
+              },
+            }
+          );
+
+          // 2. Latest uploaded document ko Export_Type = 1 ke sath insert karna
+          await sequelize.query(
+            `
+            INSERT INTO EMP_DOC_APPROVER
+            (Emp_Code, Created_By, Doc_Type, Doc_Name, Doc_Path, Appr_1_Code, Appr_1_Stat, Appr_2_Code, Appr_2_Stat, Appr_3_Code, Appr_3_Stat, Fin_Appr, Export_Type, Loc_Code, CREATED_AT)
+            VALUES
+            (:empCode, :createdBy, :docType, :docName, :docPath, :appr1Code, NULL, :appr2Code, NULL, :appr3Code, NULL, NULL, 1, :locCode, GETDATE())
+          `,
+            {
+              replacements: {
+                empCode: empCode,
+                createdBy: req.body.Created_By || req.body.Created_by || empCode,
+                docType: docTypeToSave,
+                docName: doc.DOC_NAME,
+                docPath: doc.DOC_PATH,
+                appr1Code: appr1Code,
+                appr2Code: appr2Code,
+                appr3Code: appr3Code,
+                locCode: empLocation,
+              },
+            }
+          );
+        }
+      }
+    }
+
+    const passportExpiryDateISO = toISOFormat(passportExpiryDate);
+    const dobISO = toISOFormat(dob);
+    const domISO = toISOFormat(dom);
+    const pJoiningDateISO = toISOFormat(pJoiningDate);
+    const preEndDateISO = toISOFormat(preEndDate);
+    const dLicenseIssueDateISO = toISOFormat(dLicenseIssueDate);
+
+    let faceEmbeddingToStore = '';
+    if (faceEmbedding && faceEmbedding.trim() !== '') {
+      try {
+        const parsed = JSON.parse(faceEmbedding);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Store the validated JSON string as-is
+          faceEmbeddingToStore = faceEmbedding;
+        } else {
+          console.warn('faceEmbedding was not a non-empty array, skipping update');
+        }
+      } catch (parseErr) {
+        console.error('Invalid faceEmbedding JSON received:', parseErr.message);
+        // faceEmbeddingToStore stays '' — don't overwrite existing enrollment with garbage
+      }
+    }
+
+
+    const updateQuery = `
+      UPDATE EMPLOYEEMASTER SET
+        PERMANENTADDRESS1 = ?, PERMANENTADDRESS2 = ?, PCITY = ?, PPINCODE = ?, PSTATE = ?,
+        CURRENTADDRESS1 = ?, CURRENTADDRESS2 = ?, CCITY = ?, CPINCODE = ?, CSTATE = ?,
+        MOBILENO = ?, EMERGENCYNAME = ?, EMERGENCYNO = ?, PANNO = ?, PASSPORTNO = ?,
+        PASSEXPIRYDATE = ?, BLOODGROUP = ?, DOB = ?, GENDER = ?, MARITALSTATUS = ?,
+        DOM = ?, SKILLS = ?, BASICQUALIFICATION = ?, PROFESSIONALQUALIFICATION = ?,
+        FATHERNAME = ?, FATHEROCCUPATION = ?, MOTHERNAME = ?, SPOUSENAME = ?, SPOUSEGENDER = ?,
+        SIBLINGNAME = ?, SIBLINGCONTACTNO = ?, PREVIOUSCOMPANYNAME = ?, PRECOMPCITY = ?,
+        PRECOMPCONTACTNO = ?, PREJOININGDATE = ?, PREENDDATE = ?, PREDESIGNATION = ?,
+        CORPORATEMAILID = ?, DRIVINGLIC_ISSUEDATE = ?, DRIVINGLIC_ISSUEPALACE = ?, EMPHEIGHT = ?,
+        EMPWEIGHT = ?, ALTERNET_MAIL = ?, CHILDREN_DETAIL = ?, LANGUAGE_DETAIL = ?,
+        ADHARNO = ?, pfnumber = ?, esinumber = ?, landline_no = ?,
+        Father_Mob = ?, Mother_Mob = ?, Spouse_Mob = ?, RELCODE = ?, driving_licence = ?,LIN_NO = ?,UID_NO = ? ${faceEmbeddingToStore ? ', FACE_EMBEDDING = ?' : ''}
+      WHERE empCode = ?
+    `;
+
+    const values = [
+      pAddress1,
+      pAddress2,
+      pCity,
+      pPinCode,
+      pState,
+      cAddress1,
+      cAddress2,
+      cCity,
+      cPincode,
+      cState,
+      mobileNo,
+      emergencyName,
+      emergencyNumber,
+      panNo,
+      passportNo,
+      passportExpiryDateISO,   // ✅ converted
+      bloodGroup,
+      dobISO,                  // ✅ converted
+      gender,
+      maritialStatus,
+      domISO,                  // ✅ converted
+      skills,
+      basicQualification,
+      professionalQualification,
+      fatherName,
+      fatherOccupation,
+      motherName,
+      spouseName,
+      spouseGender,
+      siblingName,
+      siblingContactNumber,
+      previousCompanyName,
+      pCompanyCity,
+      pCompanyContactNumber,
+      pJoiningDateISO,         // ✅ converted
+      preEndDateISO,           // ✅ converted
+      pDesignation,
+      coporateMailId,
+      dLicenseIssueDateISO,    // ✅ converted
+      dLicenseIssuePlace,
+      empHeight,
+      empWeight,
+      alternateMailId,
+      childrenDetails,
+      languageDetails,
+      adharNo,
+      pfNumber,
+      esiNumber,
+      landlineNumber,
+      fatherMobile,
+      motherMobile,
+      spouseMobile,
+      relCode,
+      driving_licence,
+      LIN_NO,
+      UID_NO = adharNo,
+    ];
+
+    if (faceEmbeddingToStore) {
+      values.push(faceEmbeddingToStore);
+    }
+    values.push(empCode);
+
+
+    const [result] = await sequelize.query(updateQuery, {
+      replacements: values,
+    });
+
+    if (result.affectedRows === 0) {
+      return res
+        .status(404)
+        .json({ Status: false, Message: "Employee not found" });
+    }
+    console.log("Profile updated successfully");
+    return res
+      .status(200)
+      .json({ Status: true, Message: "Profile updated successfully" });
+  } catch (error) {
+    console.error("Error updating employee profile:", error);
+    return res.status(500).json({ Status: false, Message: error.message });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+exports.GetApprList = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const Empcode = req.query.Empcode;
+    const module = req.query.module;
+    const isPayroll = req.query.isPayroll;
+
+    let moduleCode = module; // default
+
+    if (isPayroll && isPayroll == 1) {
+      const moduleCodeQuery = `
+          SELECT attendace_keyword, mp_keyword, leave_keyword
+          FROM COMP_KEYDATA
+        `;
+      const [keyData] = await sequelize.query(moduleCodeQuery);
+      const keyRow = keyData[0];
+
+      if (keyRow) {
+        if (module.toLowerCase() === "attdence") {
+          moduleCode = keyRow.attendace_keyword;
+        } else if (module.toLowerCase() === "misspunch") {
+          moduleCode = keyRow.mp_keyword;
+        } else if (module.toLowerCase() === "leave") {
+          moduleCode = keyRow.leave_keyword;
+        }
+      }
+    }
+    const resultQuery = `
+        SELECT
+          approver1_A, approver1_B,
+          approver2_A, approver2_B,
+          approver3_A, approver3_B
+        FROM Approval_Matrix
+        WHERE EMPCODE = '${Empcode}'
+          AND module_code = '${moduleCode}'`;
+
+    const result = await sequelize.query(resultQuery);
+    const row = result[0][0]; // single row expected
+
+    if (!row) {
+      return res.status(200).send({
+        Status: true,
+        Message: "No approver data found",
+        Query: resultQuery,
+        Result: [],
+      });
+    }
+
+    // Fetch names for non-null approver codes
+    const approverCodes = [];
+    if (row.approver1_A) approverCodes.push(row.approver1_A);
+    if (row.approver2_A) approverCodes.push(row.approver2_A);
+    if (row.approver3_A) approverCodes.push(row.approver3_A);
+    if (row.approver1_B) approverCodes.push(row.approver1_B);
+    if (row.approver2_B) approverCodes.push(row.approver2_B);
+    if (row.approver3_B) approverCodes.push(row.approver3_B);
+
+    let nameMap = {};
+    if (approverCodes.length > 0) {
+      const empQuery = `
+          SELECT EmpCode, EMPFIRSTNAME
+          FROM EMPLOYEEMASTER
+          WHERE EmpCode IN (${approverCodes
+          .map((code) => `'${code}'`)
+          .join(",")})`;
+
+      const empResult = await sequelize.query(empQuery);
+      empResult[0].forEach((emp) => {
+        nameMap[emp.EmpCode] = emp.EMPFIRSTNAME;
+      });
+    }
+
+    const formatApprover = (code, nameMap) => {
+      if (!code) return null;
+      const name = nameMap[code];
+      return name ? `${name} - ${code}` : code;
+    };
+
+
+    // Replace approver_A codes with names (if found)
+    // row.approver1_A = row.approver1_A
+    //   ? nameMap[row.approver1_A] || row.approver1_A
+    //   : null;
+    // row.approver2_A = row.approver2_A
+    //   ? nameMap[row.approver2_A] || row.approver2_A
+    //   : null;
+    // row.approver3_A = row.approver3_A
+    //   ? nameMap[row.approver3_A] || row.approver3_A
+    //   : null;
+    // row.approver1_B = row.approver1_B
+    //   ? nameMap[row.approver1_B] || row.approver1_B
+    //   : null;
+    // row.approver2_B = row.approver2_B
+    //   ? nameMap[row.approver2_B] || row.approver2_B
+    //   : null;
+    // row.approver3_B = row.approver3_B
+    //   ? nameMap[row.approver3_B] || row.approver3_B
+    //   : null;
+
+    row.approver1_A = formatApprover(row.approver1_A, nameMap);
+    row.approver2_A = formatApprover(row.approver2_A, nameMap);
+    row.approver3_A = formatApprover(row.approver3_A, nameMap);
+
+    row.approver1_B = formatApprover(row.approver1_B, nameMap);
+    row.approver2_B = formatApprover(row.approver2_B, nameMap);
+    row.approver3_B = formatApprover(row.approver3_B, nameMap);
+
+
+    // Final response
+    res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Query: resultQuery,
+      Result: [row], // structure same
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).send({
+      Status: false,
+      Message: "Error occurred while fetching data",
+      Query: "",
+      Result: null,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+
+
+exports.DocApproverView = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const Appr_Code = req.body.Appr_Code;
+    const DateFrom = req.body.DateFrom;
+    const DateTo = req.body.DateTo;
+    const loc_code = req.body.loc_code || req.body.Loc_Code || req.body.branch;
+
+    if (!Appr_Code) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Appr_Code is mandatory",
+        Result: null,
+      });
+    }
+
+    let dateCondition = "";
+    if (DateFrom && DateTo) {
+      dateCondition = ` AND (
+        CAST(EDA.CREATED_AT AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_1_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_2_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_3_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+      ) `;
+    }
+
+    let locCondition = "";
+    if (loc_code && loc_code !== "null" && loc_code !== "undefined" && loc_code !== "ALL") {
+      locCondition = ` AND (
+        CAST(EDA.Loc_Code AS VARCHAR) = :loc_code
+        OR EDA.Loc_Code IN (SELECT CAST(misc_code AS VARCHAR) FROM misc_mst WHERE misc_type = 85 AND misc_hod = :loc_code)
+      ) `;
+    }
+
+    const query = `
+      SELECT * FROM (
+        SELECT
+          EDA.UTD,
+          EDA.Emp_Code,
+          EDA.Created_By,
+          EDA.Doc_Type,
+          EDA.Doc_Name,
+          EDA.Doc_Path,
+          EDA.Loc_Code,
+          EDA.CREATED_AT,
+          EDA.Appr_1_Code,
+          EDA.Appr_1_Stat,
+          EDA.Appr_1_Rem,
+          EDA.Appr_1_Date,
+          EDA.Appr_2_Code,
+          EDA.Appr_2_Stat,
+          EDA.Appr_2_Rem,
+          EDA.Appr_2_Date,
+          EDA.Appr_3_Code,
+          EDA.Appr_3_Stat,
+          EDA.Appr_3_Rem,
+          EDA.Appr_3_Date,
+          EDA.Fin_Appr,
+          EDA.Export_Type,
+          (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Emp_Name,
+          (SELECT EMPLOYEEDESIGNATION FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Designation,
+          (SELECT TOP 1 MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = EDA.Loc_Code) AS Location_Name,
+          (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Created_By AND Export_Type < 3) AS Created_By_Name,
+          CASE
+            WHEN EDA.Appr_1_Code = :Appr_Code OR AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code THEN 1
+            WHEN EDA.Appr_2_Code = :Appr_Code OR AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code THEN 2
+            WHEN EDA.Appr_3_Code = :Appr_Code OR AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code THEN 3
+            ELSE 0
+          END AS Current_Appr_Level,
+          CASE
+            WHEN EDA.Appr_1_Code = :Appr_Code OR AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code THEN EDA.Appr_1_Stat
+            WHEN EDA.Appr_2_Code = :Appr_Code OR AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code THEN EDA.Appr_2_Stat
+            WHEN EDA.Appr_3_Code = :Appr_Code OR AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code THEN EDA.Appr_3_Stat
+            ELSE NULL
+          END AS status_khud_ka,
+          CASE
+            WHEN EDA.Fin_Appr IS NOT NULL THEN 0
+            WHEN ISNULL(EDA.Export_Type, 1) != 1 THEN 0
+            WHEN (AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code) AND EDA.Appr_1_Stat IS NULL THEN 1
+            WHEN (AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code) AND EDA.Appr_1_Stat IS NOT NULL AND EDA.Appr_2_Stat IS NULL THEN 1
+            WHEN (AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code) AND EDA.Appr_2_Stat IS NOT NULL AND EDA.Appr_3_Stat IS NULL THEN 1
+            ELSE 0
+          END AS is_pending_for_me,
+          CASE
+            WHEN EDA.Fin_Appr = 1 THEN 'APPROVED'
+            WHEN EDA.Fin_Appr = 0 THEN 'REJECTED'
+            ELSE 'PENDING'
+          END AS Overall_Status,
+          CASE
+            WHEN EDA.Appr_1_Stat IS NOT NULL OR EDA.Appr_1_Code IS NOT NULL THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_1_Code, AM.approver1_A) AND Export_Type < 3)
+            WHEN EDA.Fin_Appr IS NULL AND (AM.approver1_A IS NOT NULL OR AM.approver1_B IS NOT NULL) THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = AM.approver1_A AND Export_Type < 3)
+            ELSE NULL
+          END AS apr1_name,
+          CASE
+            WHEN EDA.Appr_2_Stat IS NOT NULL OR EDA.Appr_2_Code IS NOT NULL THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_2_Code, AM.approver2_A) AND Export_Type < 3)
+            WHEN EDA.Fin_Appr IS NULL AND (AM.approver2_A IS NOT NULL OR AM.approver2_B IS NOT NULL) THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = AM.approver2_A AND Export_Type < 3)
+            ELSE NULL
+          END AS apr2_name,
+          CASE
+            WHEN EDA.Appr_3_Stat IS NOT NULL OR EDA.Appr_3_Code IS NOT NULL THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_3_Code, AM.approver3_A) AND Export_Type < 3)
+            WHEN EDA.Fin_Appr IS NULL AND (AM.approver3_A IS NOT NULL OR AM.approver3_B IS NOT NULL) THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = AM.approver3_A AND Export_Type < 3)
+            ELSE NULL
+          END AS apr3_name
+        FROM EMP_DOC_APPROVER EDA
+        LEFT JOIN Approval_Matrix AM ON AM.EMPCODE = EDA.Emp_Code AND AM.module_code = 'EMP_DOC_CHANGE'
+        WHERE (ISNULL(EDA.Export_Type, 1) < 3 OR EDA.Export_Type = 33)
+          AND (
+            (AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code OR EDA.Appr_1_Code = :Appr_Code)
+            OR
+            (
+              (AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code OR EDA.Appr_2_Code = :Appr_Code)
+              AND (
+                (EDA.Fin_Appr IS NULL AND (EDA.Appr_1_Stat IS NOT NULL OR (AM.approver1_A IS NULL AND AM.approver1_B IS NULL)))
+                OR
+                (EDA.Appr_2_Stat IS NOT NULL OR EDA.Appr_2_Code = :Appr_Code)
+              )
+            )
+            OR
+            (
+              (AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code OR EDA.Appr_3_Code = :Appr_Code)
+              AND (
+                (EDA.Fin_Appr IS NULL AND (EDA.Appr_2_Stat IS NOT NULL OR (AM.approver2_A IS NULL AND AM.approver2_B IS NULL)))
+                OR
+                (EDA.Appr_3_Stat IS NOT NULL OR EDA.Appr_3_Code = :Appr_Code)
+              )
+            )
+          )
+          ${dateCondition}
+          ${locCondition}
+      ) AS T
+      ORDER BY T.UTD DESC
+    `;
+
+    const replacements = { Appr_Code, DateFrom, DateTo };
+    if (loc_code && loc_code !== "null" && loc_code !== "undefined" && loc_code !== "ALL") {
+      replacements.loc_code = String(loc_code);
+    }
+
+    const result = await sequelize.query(query, {
+      replacements,
+      type: sequelize.QueryTypes.SELECT,
+    });
+
+    res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Result: result,
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).send({
+      Status: false,
+      Message: "Error occurred while fetching document approval data",
+      Result: null,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+exports.DocApproveBy2 = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const mainData = req.body.tran_id || req.body.UTD || req.body.mainData;
+    const Appr_Code = req.body.Appr_Code;
+    const Remark = req.body.Remark ? req.body.Remark : "";
+
+    if (!Appr_Code) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Appr_Code is mandatory",
+      });
+    }
+
+    if (!mainData || (Array.isArray(mainData) && mainData.length === 0)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Please select the document entry to approve",
+      });
+    }
+
+    const dataList = Array.isArray(mainData) ? mainData : [mainData];
+
+    await processDocApproval(
+      req.headers.compcode,
+      dataList,
+      sequelize,
+      Appr_Code,
+      Remark
+    );
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Document Approved Successfully",
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).send({
+      Status: false,
+      Message: e.message || "Internal Server Error",
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+exports.DocRejectBy2 = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const mainData = req.body.tran_id || req.body.UTD || req.body.mainData;
+    const Appr_Code = req.body.Appr_Code;
+    const Remark = req.body.Remark ? req.body.Remark : "";
+
+    if (!Appr_Code) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Appr_Code is mandatory",
+      });
+    }
+
+    if (!mainData || (Array.isArray(mainData) && mainData.length === 0)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Please select the document entry to reject",
+      });
+    }
+
+    const dataList = Array.isArray(mainData) ? mainData : [mainData];
+
+    await processDocRejection(
+      req.headers.compcode,
+      dataList,
+      sequelize,
+      Appr_Code,
+      Remark
+    );
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Document Request Rejected Successfully",
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).send({
+      Status: false,
+      Message: e.message || "Internal Server Error",
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+function getSeqNoFromDocType(docType) {
+  const map = {
+    profileimage: 1,
+    adhar: 2,
+    pan: 3,
+    salaryslip: 4,
+    otherdocument: 5,
+    faceimage: 6,
+  };
+  return map[(docType || "").toLowerCase()] || 0;
+}
+
+async function syncDocToEmpDocs(sequelize, docRecord, transaction) {
+  const seqNo = getSeqNoFromDocType(docRecord.Doc_Type);
+  const empCode = docRecord.Emp_Code;
+
+  const [existingDocs] = await sequelize.query(
+    `SELECT * FROM EMP_DOCS WHERE EMP_CODE = :empCode AND columndoc_type = 'EMPLOYEE' AND Seq_No = :seqNo AND ISNULL(Export_Type, 0) < 3`,
+    {
+      replacements: { empCode, seqNo },
+      transaction,
+      type: sequelize.QueryTypes.SELECT,
+    }
+  );
+
+  if (existingDocs) {
+    await sequelize.query(
+      `UPDATE EMP_DOCS
+       SET
+         DOC_NAME = :docName,
+         DOC_PATH = :docPath,
+         Created_Date = GETDATE()
+       WHERE EMP_CODE = :empCode
+         AND columndoc_type = 'EMPLOYEE'
+         AND Seq_No = :seqNo`,
+      {
+        replacements: {
+          docName: docRecord.Doc_Name,
+          docPath: docRecord.Doc_Path,
+          empCode,
+          seqNo,
+        },
+        transaction,
+      }
+    );
+  } else {
+    await sequelize.query(
+      `INSERT INTO EMP_DOCS
+       (EMP_CODE, DOC_NAME, DOC_PATH, columndoc_type, Seq_No, Created_Date)
+       VALUES
+       (:empCode, :docName, :docPath, 'EMPLOYEE', :seqNo, GETDATE())`,
+      {
+        replacements: {
+          empCode,
+          docName: docRecord.Doc_Name,
+          docPath: docRecord.Doc_Path,
+          seqNo,
+        },
+        transaction,
+      }
+    );
+  }
+}
+
+async function processDocApproval(compcodePassed, dataList, sequelize, Appr_Code, Remark) {
+  const t = await sequelize.transaction();
+  try {
+    for (const item of dataList) {
+      let utd = item?.rowData?.UTD || item?.UTD || item?.tran_id || item?.rowData?.tran_id || item;
+      if (typeof utd === "object") {
+        utd = utd.UTD || utd.tran_id;
+      }
+
+      // 1. Fetch document record
+      const [docRows] = await sequelize.query(
+        `SELECT * FROM EMP_DOC_APPROVER WHERE UTD = :utd AND ISNULL(Export_Type, 1) < 3`,
+        { replacements: { utd }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!docRows) {
+        throw new Error(`Document record with UTD ${utd} not found or inactive`);
+      }
+      const docRecord = docRows;
+
+      if (docRecord.Fin_Appr === 1) {
+        throw new Error(`Document with UTD ${utd} is already finalized and approved`);
+      }
+      if (docRecord.Fin_Appr === 0) {
+        throw new Error(`Document with UTD ${utd} was already rejected`);
+      }
+
+      // 2. Fetch employee approval matrix for EMP_DOC_CHANGE
+      const empCode = docRecord.Emp_Code;
+      const [matrixRows] = await sequelize.query(
+        `SELECT TOP 1 * FROM Approval_Matrix WHERE EMPCODE = :empCode AND module_code = 'EMP_DOC_CHANGE'`,
+        { replacements: { empCode }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!matrixRows) {
+        throw new Error(`Approval Matrix not configured for employee ${empCode} with module 'EMP_DOC_CHANGE'`);
+      }
+      const approvers = matrixRows;
+
+      // 3. Determine current approver level
+      let ApprovalLevel = 0;
+      if (
+        [approvers.approver1_A, approvers.approver1_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 1;
+      } else if (
+        [approvers.approver2_A, approvers.approver2_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 2;
+      } else if (
+        [approvers.approver3_A, approvers.approver3_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 3;
+      }
+
+      if (ApprovalLevel === 0) {
+        throw new Error(`Approver ${Appr_Code} is not authorized to approve document for employee ${empCode}`);
+      }
+
+      // 4. Sequential validity check
+      if (ApprovalLevel === 1) {
+        if (docRecord.Appr_1_Stat !== null) {
+          throw new Error(`Level 1 approval already processed for UTD ${utd}`);
+        }
+      } else if (ApprovalLevel === 2) {
+        if (docRecord.Appr_1_Stat === null && (approvers.approver1_A || approvers.approver1_B)) {
+          throw new Error(`Level 2 cannot approve before Level 1 has processed for UTD ${utd}`);
+        }
+        if (docRecord.Appr_2_Stat !== null) {
+          throw new Error(`Level 2 approval already processed for UTD ${utd}`);
+        }
+      } else if (ApprovalLevel === 3) {
+        if (docRecord.Appr_2_Stat === null && (approvers.approver2_A || approvers.approver2_B)) {
+          throw new Error(`Level 3 cannot approve before Level 2 has processed for UTD ${utd}`);
+        }
+        if (docRecord.Appr_3_Stat !== null) {
+          throw new Error(`Level 3 approval already processed for UTD ${utd}`);
+        }
+      }
+
+      // 5. Dynamic highest configured level calculation
+      let maxApprovalLevel = 1;
+      if (approvers.approver3_A || approvers.approver3_B) {
+        maxApprovalLevel = 3;
+      } else if (approvers.approver2_A || approvers.approver2_B) {
+        maxApprovalLevel = 2;
+      } else if (approvers.approver1_A || approvers.approver1_B) {
+        maxApprovalLevel = 1;
+      }
+
+      const isFinalApproval = (ApprovalLevel === maxApprovalLevel);
+
+      // 6. Update EMP_DOC_APPROVER
+      let updateQuery = "";
+      if (ApprovalLevel === 1) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_1_Code = :Appr_Code,
+            Appr_1_Stat = 1,
+            Appr_1_Rem = :Remark,
+            Appr_1_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 2) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_2_Code = :Appr_Code,
+            Appr_2_Stat = 1,
+            Appr_2_Rem = :Remark,
+            Appr_2_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 3) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_3_Code = :Appr_Code,
+            Appr_3_Stat = 1,
+            Appr_3_Rem = :Remark,
+            Appr_3_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      }
+
+      await sequelize.query(updateQuery, {
+        replacements: {
+          Appr_Code,
+          Remark,
+          Fin_Appr: isFinalApproval ? 1 : null,
+          utd,
+        },
+        transaction: t,
+      });
+
+      // 7. If final approval reached, synchronize document to EMP_DOCS
+      if (isFinalApproval) {
+        await syncDocToEmpDocs(sequelize, docRecord, t);
+      }
+    }
+
+    await t.commit();
+  } catch (e) {
+    console.error(e);
+    await t.rollback();
+    throw e;
+  }
+}
+
+async function processDocRejection(compcodePassed, dataList, sequelize, Appr_Code, Remark) {
+  const t = await sequelize.transaction();
+  try {
+    for (const item of dataList) {
+      let utd = item?.rowData?.UTD || item?.UTD || item?.tran_id || item?.rowData?.tran_id || item;
+      if (typeof utd === "object") {
+        utd = utd.UTD || utd.tran_id;
+      }
+
+      const [docRows] = await sequelize.query(
+        `SELECT * FROM EMP_DOC_APPROVER WHERE UTD = :utd AND ISNULL(Export_Type, 1) < 3`,
+        { replacements: { utd }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!docRows) {
+        throw new Error(`Document record with UTD ${utd} not found or inactive`);
+      }
+      const docRecord = docRows;
+
+      if (docRecord.Fin_Appr !== null) {
+        throw new Error(`Document with UTD ${utd} is already processed (Fin_Appr: ${docRecord.Fin_Appr})`);
+      }
+
+      const empCode = docRecord.Emp_Code;
+      const [matrixRows] = await sequelize.query(
+        `SELECT TOP 1 * FROM Approval_Matrix WHERE EMPCODE = :empCode AND module_code = 'EMP_DOC_CHANGE'`,
+        { replacements: { empCode }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!matrixRows) {
+        throw new Error(`Approval Matrix not configured for employee ${empCode} with module 'EMP_DOC_CHANGE'`);
+      }
+      const approvers = matrixRows;
+
+      let ApprovalLevel = 0;
+      if (
+        [approvers.approver1_A, approvers.approver1_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 1;
+      } else if (
+        [approvers.approver2_A, approvers.approver2_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 2;
+      } else if (
+        [approvers.approver3_A, approvers.approver3_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 3;
+      }
+
+      if (ApprovalLevel === 0) {
+        throw new Error(`Approver ${Appr_Code} is not authorized to reject document for employee ${empCode}`);
+      }
+
+      if (ApprovalLevel === 2) {
+        if (docRecord.Appr_1_Stat === null && (approvers.approver1_A || approvers.approver1_B)) {
+          throw new Error(`Level 2 cannot reject before Level 1 has processed for UTD ${utd}`);
+        }
+      } else if (ApprovalLevel === 3) {
+        if (docRecord.Appr_2_Stat === null && (approvers.approver2_A || approvers.approver2_B)) {
+          throw new Error(`Level 3 cannot reject before Level 2 has processed for UTD ${utd}`);
+        }
+      }
+
+      // Dynamic highest configured level calculation
+      let maxApprovalLevel = 1;
+      if (approvers.approver3_A || approvers.approver3_B) {
+        maxApprovalLevel = 3;
+      } else if (approvers.approver2_A || approvers.approver2_B) {
+        maxApprovalLevel = 2;
+      } else if (approvers.approver1_A || approvers.approver1_B) {
+        maxApprovalLevel = 1;
+      }
+
+      const isFinalApproval = (ApprovalLevel === maxApprovalLevel);
+
+      let updateQuery = "";
+      if (ApprovalLevel === 1) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_1_Code = :Appr_Code,
+            Appr_1_Stat = 0,
+            Appr_1_Rem = :Remark,
+            Appr_1_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 2) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_2_Code = :Appr_Code,
+            Appr_2_Stat = 0,
+            Appr_2_Rem = :Remark,
+            Appr_2_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 3) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_3_Code = :Appr_Code,
+            Appr_3_Stat = 0,
+            Appr_3_Rem = :Remark,
+            Appr_3_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      }
+
+      await sequelize.query(updateQuery, {
+        replacements: {
+          Appr_Code,
+          Remark,
+          Fin_Appr: isFinalApproval ? 0 : null,
+          utd
+        },
+        transaction: t,
+      });
+    }
+
+    await t.commit();
+  } catch (e) {
+    console.error(e);
+    await t.rollback();
+    throw e;
+  }
+}
+
+exports.approvalmatrixfindOne = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const empcode = req.body.empcode;
+    const data =
+      await sequelize.query(`select top 1 (select top 1 concat(godw_code , ' - ',godw_name) from godown_mst where godw_code = location ) as Location,CORPORATEMAILID,MOBILE_NO,EMPLOYEEDESIGNATION ,concat(isnull(Title,'' ) , ' ' ,EmpFirstName , ' ' + EmpLastName) AS EMPNAME
+    ,(select top 1 emp_dms_code from user_tbl where empcode= '${empcode}' and export_type < 3 and module_code = 10) as emp_dms_code
+    ,(select top 1 Multi_Loc from user_tbl where empcode= '${empcode}' and export_type < 3 and module_code = 10) as Multi_Loc
+      from EMPLOYEEMASTER where EMPCODE='${empcode}' AND LASTWOR_DATE IS NULL`);
+    const approval_data = await sequelize.query(
+      `select * from approval_matrix where empcode='${empcode}' `
+    );
+    // console.log({ data: data[0], approval_data: approval_data[0] });
+    res.status(200).send({ data: data[0][0], approval_data: approval_data[0] });
+  } catch (e) {
+    console.log(e);
+    return res
+      .status(500)
+      .send({ success: "false", message: "Internal Server Error" });
+  } finally {
+    await sequelize.close();
+  }
+};
+
+exports.DocApprovalReport = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const DateFrom = req.query.DateFrom || req.body.DateFrom;
+    const DateTo = req.query.DateTo || req.body.DateTo;
+    const branch = req.query.branch || req.body.branch || req.query.loc_code || req.body.loc_code;
+    const status = req.query.status !== undefined ? req.query.status : req.body.status;
+    const empcode = req.query.empcode || req.body.empcode;
+    const doc_type = req.query.doc_type || req.body.doc_type;
+
+    let dateCondition = "";
+    if (DateFrom && DateTo) {
+      dateCondition = ` AND (
+        CAST(EDA.CREATED_AT AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_1_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_2_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_3_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+      ) `;
+    }
+
+    let branchCondition = "";
+    if (branch && branch !== "null" && branch !== "undefined" && branch !== "ALL") {
+      branchCondition = ` AND CAST(EDA.Loc_Code AS VARCHAR) = :branch `;
+    }
+
+    let statusCondition = "";
+    if (status !== undefined && status !== null && status !== "" && status !== "ALL") {
+      const numStatus = Number(status);
+      if (numStatus === 1) {
+        statusCondition = ` AND EDA.Fin_Appr = 1 `;
+      } else if (numStatus === 0) {
+        statusCondition = ` AND EDA.Fin_Appr = 0 `;
+      } else if (numStatus === 2) {
+        statusCondition = ` AND EDA.Fin_Appr IS NULL `;
+      }
+    }
+
+    let empCondition = "";
+    if (empcode && empcode !== "null" && empcode !== "undefined" && empcode !== "") {
+      empCondition = ` AND (EDA.Emp_Code = :empcode OR EDA.Created_By = :empcode) `;
+    }
+
+    let docTypeCondition = "";
+    if (doc_type && doc_type !== "null" && doc_type !== "undefined" && doc_type !== "" && doc_type !== "ALL") {
+      docTypeCondition = ` AND LOWER(EDA.Doc_Type) = LOWER(:doc_type) `;
+    }
+
+    const query = `
+      SELECT
+        EDA.UTD,
+        EDA.Emp_Code,
+        (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Emp_Name,
+        (SELECT EMPLOYEEDESIGNATION FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Designation,
+        EDA.Loc_Code,
+        (SELECT TOP 1 MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = EDA.Loc_Code) AS Location_Name,
+        EDA.Doc_Type,
+        EDA.Doc_Name,
+        EDA.Doc_Path,
+        EDA.CREATED_AT,
+        EDA.Created_By,
+        (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Created_By AND Export_Type < 3) AS Created_By_Name,
+        EDA.Appr_1_Code,
+        (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_1_Code, AM.approver1_A) AND Export_Type < 3) AS apr1_name,
+        EDA.Appr_1_Stat,
+        EDA.Appr_1_Rem,
+        EDA.Appr_1_Date,
+        EDA.Appr_2_Code,
+        (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_2_Code, AM.approver2_A) AND Export_Type < 3) AS apr2_name,
+        EDA.Appr_2_Stat,
+        EDA.Appr_2_Rem,
+        EDA.Appr_2_Date,
+        EDA.Appr_3_Code,
+        (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_3_Code, AM.approver3_A) AND Export_Type < 3) AS apr3_name,
+        EDA.Appr_3_Stat,
+        EDA.Appr_3_Rem,
+        EDA.Appr_3_Date,
+        EDA.Fin_Appr,
+        CASE
+          WHEN EDA.Fin_Appr = 1 THEN 'APPROVED'
+          WHEN EDA.Fin_Appr = 0 THEN 'REJECTED'
+          ELSE 'PENDING'
+        END AS Overall_Status,
+        EDA.Export_Type
+      FROM EMP_DOC_APPROVER EDA
+      LEFT JOIN Approval_Matrix AM ON AM.EMPCODE = EDA.Emp_Code AND AM.module_code = 'EMP_DOC_CHANGE'
+      WHERE (ISNULL(EDA.Export_Type, 1) < 3 OR EDA.Export_Type = 33)
+        ${dateCondition}
+        ${branchCondition}
+        ${statusCondition}
+        ${empCondition}
+        ${docTypeCondition}
+      ORDER BY EDA.UTD DESC
+    `;
+
+    const replacements = {};
+    if (DateFrom && DateTo) {
+      replacements.DateFrom = DateFrom;
+      replacements.DateTo = DateTo;
+    }
+    if (branch && branch !== "null" && branch !== "undefined" && branch !== "ALL") {
+      replacements.branch = String(branch);
+    }
+    if (empcode && empcode !== "null" && empcode !== "undefined" && empcode !== "") {
+      replacements.empcode = String(empcode);
+    }
+    if (doc_type && doc_type !== "null" && doc_type !== "undefined" && doc_type !== "" && doc_type !== "ALL") {
+      replacements.doc_type = String(doc_type);
+    }
+
+    const result = await sequelize.query(query, {
+      replacements,
+      type: sequelize.QueryTypes.SELECT,
+    });
+
+    res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Result: result,
+    });
+  } catch (e) {
+    console.error("DocApprovalReport error:", e);
+    res.status(500).send({
+      Status: false,
+      Message: "Error fetching document approval report",
+      Error: e.message,
+    });
+  } finally {
+    await sequelize.close();
+  }
+};
+

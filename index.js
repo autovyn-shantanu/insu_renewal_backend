@@ -5,8 +5,8 @@ const express = require("express");
 const bodyParser = require("body-parser");
 const path = require("path");
 const filesystem = require("fs");
-const Crmrouter=require('./api/Crm')
-const interviewrouter=require('./api/interview')
+const Crmrouter = require('./api/Crm')
+const interviewrouter = require('./api/interview')
 
 const { authenticateUser } = require("./middleware/auth");
 const cors = require("cors");
@@ -16,7 +16,7 @@ const indexApi = require("./api/indexApi");
 const branch = require("./api/branch");
 const demoCarAppointment = require("./api/demoCarAppointment");
 const demoCarSchedular = require("./api/DemoCarAppointmentsSchedularApi")
-const templaterouter=require("./api/template")
+const templaterouter = require("./api/template")
 
 const errorLogger = require("./errorLogger");
 
@@ -33,7 +33,10 @@ const cookieParser = require("cookie-parser");
 const { startInsuranceFollowupCron } = require("./routes/insuranceFollowup.cron");
 startInsuranceFollowupCron();
 
-app.use(cors({ origin: true })); 
+// const { startRosterSchedulerCron } = require("./routes/rosterschudler");
+// startRosterSchedulerCron();
+
+app.use(cors({ origin: true }));
 app.use(cookieParser())
 
 app.use(bodyParser.json({ limit: "100mb" })); // Adjust the limit as needed
@@ -112,11 +115,11 @@ app.use("/", indexApi);
 app.use("/branch", branch);
 app.use("/users", user);
 app.use("/demo-car-appointment", demoCarAppointment);
-app.use("/check-schedular",demoCarSchedular)
-app.use('/Crm',Crmrouter)
-app.use('/interview',interviewrouter)
+app.use("/check-schedular", demoCarSchedular)
+app.use('/Crm', Crmrouter)
+app.use('/interview', interviewrouter)
 app.use("/test-cron", require("./api/cronRunNow"));
-app.use("/template",templaterouter)
+app.use("/template", templaterouter)
 
 
 
@@ -148,7 +151,7 @@ app.use((err, req, res, next) => {
 if (process.env.NODE_ENV !== 'production') {
   require('./utils/mergeConfigs').mergeAllBundles();
 }
-app.listen(port,'0.0.0.0', function (err) {
+app.listen(port, '0.0.0.0', function (err) {
   if (err) {
     console.log("ERROR!", err);
     return;
