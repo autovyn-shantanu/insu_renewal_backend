@@ -7,6 +7,22 @@ const path = require("path");
 const filesystem = require("fs");
 const Crmrouter = require('./api/Crm')
 const interviewrouter = require('./api/interview')
+const eemploye = require('./api/employee')
+const hierarchyrouter = require('./api/TeamHierarchy')
+const budgetrouter=require('./api/budget')
+const docrouter=require('./api/DocManage')
+const mobilerouter=require('./api/mobile')
+const hrmsrouter=require("./api/hrmsreport")
+const arsrouter=require('./api/ars')
+const AdvDeductionrouter=require('./api/AdvDeduction')
+const assetrouter=require('./api/Asset')
+// const { startMetaCapiRetryCron } = require("./routes/metaCapiCron");
+// startMetaCapiRetryCron();
+// const { startMetaFollowupReminderCron } = require("./routes/metaFollowupReminderCron");
+// startMetaFollowupReminderCron();
+
+
+  
 
 const { authenticateUser } = require("./middleware/auth");
 const cors = require("cors");
@@ -17,6 +33,8 @@ const branch = require("./api/branch");
 const demoCarAppointment = require("./api/demoCarAppointment");
 const demoCarSchedular = require("./api/DemoCarAppointmentsSchedularApi")
 const templaterouter = require("./api/template")
+const schedulerroutes = require("./api/Schedulerroutes")
+const metarouter=require("./api/metaWebhookapi")
 
 const errorLogger = require("./errorLogger");
 
@@ -39,7 +57,16 @@ startInsuranceFollowupCron();
 app.use(cors({ origin: true }));
 app.use(cookieParser())
 
-app.use(bodyParser.json({ limit: "100mb" })); // Adjust the limit as needed
+app.use( 
+  bodyParser.json({
+    limit: "100mb",
+    verify: (req, res, buf) => {
+      if (req.originalUrl && req.originalUrl.startsWith("/meta/webhook")) {
+        req.rawBody = buf.toString("utf8");
+      }
+    },
+  })
+);
 app.use(bodyParser.urlencoded({ limit: "100mb", extended: true })); // Adjust the limit as needed
 app.use(express.urlencoded({ extended: false }));
 app.use(logRequests);
@@ -120,8 +147,17 @@ app.use('/Crm', Crmrouter)
 app.use('/interview', interviewrouter)
 app.use("/test-cron", require("./api/cronRunNow"));
 app.use("/template", templaterouter)
-
-
+app.use("/employee", eemploye)
+app.use('/TeamHierarchy',hierarchyrouter)
+app.use('/budget',budgetrouter)
+app.use('/scheduler',schedulerroutes)
+app.use('/DocManage',docrouter)
+app.use('/mobile',mobilerouter)
+app.use('/hrmsreport',hrmsrouter)
+app.use('/meta',metarouter)
+app.use('/ars',arsrouter)
+app.use('/AdvDeduction',AdvDeductionrouter)
+app.use('/Asset',assetrouter)
 
 
 app.all("*", async (req, res) => {

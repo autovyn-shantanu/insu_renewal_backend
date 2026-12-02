@@ -125,15 +125,15 @@ async function runRosterScheduler(targetCompcode = null) {
         Dlr_data = [{ Dlr_Id: String(targetCompcode).trim().toLowerCase() }];
     } else if (sequelize1) {
         try {
-            //     const [rows] = await sequelize1.query(
-            //         `SELECT DISTINCT LTRIM(RTRIM(Dlr_Id)) AS Dlr_Id
-            //  FROM DLR_SCH
-            //  WHERE SCH_TYPE = 'roster' 
-            //    AND export_type < 3
-            //    AND Dlr_Id IS NOT NULL
-            //    AND LTRIM(RTRIM(Dlr_Id)) <> ''`
-            //     );
-            const rows = [{ "Dlr_Id": "devteam" }]; // jitne compcode hain unki list yaha daalo
+                const [rows] = await sequelize1.query(
+                    `SELECT DISTINCT LTRIM(RTRIM(Dlr_Id)) AS Dlr_Id
+             FROM DLR_SCH
+             WHERE SCH_TYPE = 'roster' 
+               AND export_type < 3
+               AND Dlr_Id IS NOT NULL
+               AND LTRIM(RTRIM(Dlr_Id)) <> ''`
+                );
+            // const rows = [{ "Dlr_Id": "devteam" }]; // jitne compcode hain unki list yaha daalo
 
             Dlr_data = rows || [];
         } catch (e) {

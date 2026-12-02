@@ -10,8 +10,14 @@ const {
   runRosterScheduler,
 } = require("../routes/rosterschudler");
 
+const { runMetaFollowupReminder } = require("../routes/metaFollowupReminderCron");
+const { runMetaCapiRetry } = require("../routes/metaCapiCron");
+
 // OPTIONAL security (recommended)
 // const CRON_RUN_KEY = process.env.CRON_RUN_KEY;
+
+router.get("/runFollowupReminder", runMetaFollowupReminder);
+router.get("/runCapiRetry", runMetaCapiRetry);
 
 router.post("/insurance-followup/run-now", async (req, res) => {
   try {

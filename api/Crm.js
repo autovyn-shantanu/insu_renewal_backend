@@ -73,5 +73,12 @@ router.get('/GetApprList',Crm.GetApprList)
 router.get('/approvalmatrixfindOne',Crm.approvalmatrixfindOne)
 router.get('/DocApprovalReport', Crm.DocApprovalReport)
 router.post('/DocApprovalReport', Crm.DocApprovalReport)
+router.post("/downloadItemSample",Crm.downloadItemSample)
+router.post('/importItemExcel', excelUpload, Crm.importItemExcel);
+router.get('/viewImportedItems', Crm.viewImportedItems);
+router.post('/viewImportedItems', Crm.viewImportedItems);
+
+router.get('/viewImportedItems', Crm.viewImportedItems);
+router.post('/viewImportedItems', Crm.viewImportedItems);
 
 module.exports = router;
