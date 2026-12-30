@@ -1,5 +1,3 @@
-// models/DemoCarAppointment.js
-
 const _DemoCarAppointment = function (sequelize, DataTypes) {
     return sequelize.define('Demo_Car_Appointment', {
         UTD: {

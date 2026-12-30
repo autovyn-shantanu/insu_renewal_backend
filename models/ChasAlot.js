@@ -118,7 +118,30 @@ _ChasAlot = function (sequelize, DataTypes) {
     Request_Branch: {
       type: DataTypes.STRING(10),
       allowNull: true
-    }
+    },
+    Payment_In_File: {
+      type: DataTypes.STRING(200),
+      allowNull: true
+    },
+    Tentative_Delivery_Date: {
+      type: DataTypes.DATEONLY,
+      allowNull: true
+    },
+    Outlet_Code: {
+      type: DataTypes.STRING(20),
+      allowNull: true
+    },
+    RM_Code: {
+      type: DataTypes.STRING(20),
+      allowNull: true
+    },
+    SRM_Code: {
+      type: DataTypes.STRING(20),
+      allowNull: true
+    },
+    Billing_Outlet_Code: { type: DataTypes.INTEGER, allowNull: true },
+Billing_Newcar_Rcpt: { type: DataTypes.STRING(20), allowNull: true },
+Cust_Id: { type: DataTypes.STRING(50), allowNull: true },
   }, {
     sequelize,
     tableName: 'Chas_Alot',
@@ -173,6 +196,17 @@ const chasAlotSchema = Joi.object({
   Export_Type: Joi.number().integer().allow(null), // optional integer
   Created_by: Joi.string().max(100).allow(null), // optional string with max length 100
   Request_Branch: Joi.string().max(10).allow(null), // optional string with max length 100
+     Payment_In_File: Joi.string().max(200).allow(null, ''),
+       Outlet_Code: Joi.alternatives().try(Joi.string().max(20), Joi.number()).allow(null),
+  RM_Code: Joi.alternatives().try(Joi.string().max(20), Joi.number()).allow(null),
+  SRM_Code: Joi.alternatives().try(Joi.string().max(20), Joi.number()).allow(null),
+  Billing_Outlet_Code: Joi.number().allow(null, ""),
+Billing_Newcar_Rcpt: Joi.string().allow(null, ""),
+Cust_Id: Joi.string().allow(null, ""),
+  Tentative_Delivery_Date: Joi.alternatives().try(
+    Joi.date().iso(),
+    Joi.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  ).allow(null),
 });
 
 module.exports = { _ChasAlot, chasAlotSchema };

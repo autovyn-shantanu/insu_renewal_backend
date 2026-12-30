@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
- "scripts": {
+  "scripts": {
     "dev": "nodemon index.js",
     "start": "node index.js"
   },
@@ -19,6 +19,7 @@
     "bcrypt": "^5.1.1",
     "body-parser": "^1.20.2",
     "bwip-js": "^4.5.1",
+    "chromium": "^3.0.3",
     "cluster": "^0.7.7",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
@@ -29,6 +30,7 @@
     "express-basic-auth": "^1.2.1",
     "form-data": "^4.0.0",
     "heic-convert": "^2.1.0",
+    "install": "^0.13.0",
     "joi": "^17.12.1",
     "jsonwebtoken": "^9.0.2",
     "jspdf": "^2.5.2",
@@ -47,6 +49,7 @@
     "pdf-lib": "^1.17.1",
     "pdfkit": "^0.15.0",
     "pdfmake": "^0.2.14",
+    "playwright": "^1.64.1",
     "puppeteer": "^24.38.0",
     "qrcode": "^1.5.3",
     "redis": "^4.7.0",

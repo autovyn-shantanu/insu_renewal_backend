@@ -438,6 +438,18 @@ const _PurchaseListImport = function (sequelize, DataTypes) {
     Created_by: {
       type: DataTypes.STRING(100),
       allowNull: true
+    },
+    CGST_Perc: {
+      type: DataTypes.DECIMAL(5, 2),
+      allowNull: true
+    },
+    SGST_Perc: {
+      type: DataTypes.DECIMAL(5, 2),
+      allowNull: true
+    },
+    IGST_Perc: {
+      type: DataTypes.DECIMAL(5, 2),
+      allowNull: true
     }
   }, {
     sequelize,
@@ -561,7 +573,10 @@ const PurchaseListImportSchema = Joi.object({
   EWPLUSStartDate: Joi.string().max(250).allow(null, ''),
   EWPLUSEndDate: Joi.string().max(250).allow(null, ''),
   DataMask: Joi.string().max(250).allow(null, ''),
-  Created_by: Joi.string().max(100).allow(null, '')
+  Created_by: Joi.string().max(100).allow(null, ''),
+  CGST_Perc: Joi.number().min(0).max(100).allow(null),
+  SGST_Perc: Joi.number().min(0).max(100).allow(null),
+  IGST_Perc: Joi.number().min(0).max(100).allow(null)
 });
 
 

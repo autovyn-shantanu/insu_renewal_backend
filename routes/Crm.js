@@ -26,6 +26,9 @@ const { QueryTypes } = require("sequelize");
 const { Insu_Renewal_Raw_Data } = require("../models/Insu_Renewal_Raw_Data")
 const { SendWhatsAppMessgae } = require("./user");
 const { _MiscMst } = require("../models/MiscMst");
+const { v4: uuidv4 } = require("uuid");
+const path = require("path");
+
 
 exports.downloadInsuranceRenualSampleExcel = async (req, res) => {
   const wb = new ExcelJS.Workbook();
@@ -99,7 +102,7 @@ exports.importInsuRenewalExcel = async function (req, res, next) {
     const excelFile = req.files?.["excel"]?.[0] || req.file;
     if (!excelFile)
       return res.status(400).send({ Message: "No file uploaded" });
-    
+
     const workbook = xlsx.read(excelFile.buffer, {
       type: "buffer",
       cellDates: false,  // ✅ Changed to false (like Warranty)
@@ -4235,7 +4238,7 @@ exports.bonvoiceWebhook = async function bonvoiceWebhook(req, res) {
       // 1) Get lead_id from your DB mapping table (call_webhook_dtl)
       const { QueryTypes } = require("sequelize");
       const mapRows = await sequelize.query(
-      `SELECT TOP 1
+        `SELECT TOP 1
     lead_id,
     phone_number,
     callee_name,
@@ -5856,7 +5859,7 @@ exports.makeInsuranceRenewalCall = async function (req, res) {
     if (sequelize) {
       try {
         await sequelize.close();
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 };
@@ -8218,6 +8221,7 @@ exports.getInsuranceDashboardMetrics = async (req, res) => {
   }
 };
 
+
 exports.OD_report_With_Pic = async function (req, res) {
   const sequelize = await dbname(req, req.query.compcode);
   try {
@@ -8228,6 +8232,7 @@ exports.OD_report_With_Pic = async function (req, res) {
     const channel = data.channel;
     const Cluster = data.Cluster;
     const location = data.location;
+    const loc_code = data.loc_code;
     const section = data.section;
     const department = data.department;
     const designation = data.designation;
@@ -8235,6 +8240,16 @@ exports.OD_report_With_Pic = async function (req, res) {
     const empcode = data.empcode;
     const reporttype = data.reporttype;
     const LeftEmp = data.LeftEmp;
+    const status = data.status;
+
+    let statusCondition = "";
+    if (status == 1 || status === "1" || status === "Pending") {
+      statusCondition = ` AND [OD Status] = 'Pending' `;
+    } else if (status == 2 || status === "2" || status === "Approved" || status === "Final Acceptance") {
+      statusCondition = ` AND [OD Status] = 'Final Acceptance' `;
+    } else if (status == 3 || status === "3" || status === "Reject" || status === "Rejected") {
+      statusCondition = ` AND [OD Status] = 'Rejected' `;
+    }
 
     // Pagination parameters
     const page = parseInt(data.page) || 1;
@@ -8250,10 +8265,17 @@ exports.OD_report_With_Pic = async function (req, res) {
     if (Cluster) query += ` and CLUSTER in (${Cluster}) `;
     const user_location = data.user_location;
     if (parseInt(user_location)) {
-      if (location) query += `and location in (${location}) `;
+      if (location) {
+        query += ` and location in (${location}) `;
+      } else if (loc_code) {
+        query += ` and location in (${loc_code}) `;
+      }
     } else {
-      if (location)
-        query += `and location in (select misc_code from misc_mst where misc_type = 85 and misc_hod in (${location})) `;
+      if (location) {
+        query += ` and location in (select misc_code from misc_mst where misc_type = 85 and misc_Code in (${location})) `;
+      } else if (loc_code) {
+        query += ` and location in (select misc_code from misc_mst where misc_type = 85 and misc_Code in (${loc_code})) `;
+      }
     }
     if (section) query += `and section in (${section}) `;
     if (department) query += `and division in (${department}) `;
@@ -8272,6 +8294,17 @@ exports.OD_report_With_Pic = async function (req, res) {
     if (LeftEmp != 1) {
       query += ` AND lastwor_date IS NULL `;
     }
+    const search = data.search ? String(data.search).trim() : "";
+    if (search) {
+      const s = search.replace(/'/g, "''");
+      query += ` AND (
+        empcode LIKE '%${s}%' OR
+        empfirstname LIKE '%${s}%' OR
+        emplastname LIKE '%${s}%' OR
+        CONCAT(ISNULL(empfirstname, ''), ' ', ISNULL(emplastname, '')) LIKE '%${s}%' OR
+        EMPLOYEEDESIGNATION LIKE '%${s}%'
+      ) `;
+    }
     console.log(query, "this is query ");
 
     let moduleCode = "attdence"; // default
@@ -8283,15 +8316,35 @@ exports.OD_report_With_Pic = async function (req, res) {
       moduleCode = keyData[0].mp_keyword;
     }
 
-    // Total count query
+    // Total count query with status filter
     const countQuery = `
-SELECT COUNT(DISTINCT atn.emp_code) AS total
-FROM attendancetable atn
-LEFT JOIN employeemaster emp ON emp.empcode = atn.emp_code
-WHERE
-    atn.dateoffice BETWEEN '${dateFrom}' AND '${dateto}'
-    AND atn.mipunch_reason NOT IN (4,9,5,6,10,104,120,121,122,123)
-    AND atn.emp_code IN (${query})
+WITH GroupedData AS (
+    SELECT
+        CASE
+            WHEN MAX(ISNULL(atn.MAN_APPR, 'N')) = 'Y' AND MAX(ISNULL(atn.MAN_REJ, 'N')) = 'N'
+                THEN 'Final Acceptance'
+
+            WHEN MAX(ISNULL(atn.MAN_REJ, 'N')) = 'Y'
+                THEN 'Rejected'
+
+            ELSE 'Pending'
+        END AS [OD Status]
+    FROM attendancetable atn
+    LEFT JOIN employeemaster emp ON emp.empcode = atn.emp_code
+    WHERE
+        atn.dateoffice BETWEEN '${dateFrom}' AND '${dateto}'
+        AND atn.mipunch_reason NOT IN (4,9,5,6,10,104,120,121,122,123)
+        AND atn.emp_code IN (${query})
+    GROUP BY
+        atn.Mispunch_applied_on,
+        atn.Mispunch_out_applied_on,
+        atn.mipunch_reason,
+        atn.emp_code,
+        atn.dateoffice
+)
+SELECT COUNT(*) AS total
+FROM GroupedData
+WHERE 1=1 ${statusCondition}
 `;
 
     const [countResult] = await sequelize.query(countQuery);
@@ -8299,7 +8352,7 @@ WHERE
     const totalPages = Math.ceil(totalRecords / pageSize);
 
     const main_query2Copy = `
-WITH RankedData AS (
+WITH RawData AS (
 SELECT
     MAX(emp.empcode) AS [Employee Code],
     MAX(CONCAT(emp.title, ' ', emp.empfirstname, ' ', emp.emplastname)) AS [Employee Name],
@@ -8345,17 +8398,11 @@ END AS [Applied Type],
     SUM(atn.Short_Lev) AS [Total_OD_Days],
 
     CASE
-    WHEN (MAX(atn.Appr_3_Stat) = 1)
-          THEN 'Final Acceptance'
+        WHEN MAX(ISNULL(atn.MAN_APPR, 'N')) = 'Y' AND MAX(ISNULL(atn.MAN_REJ, 'N')) = 'N'
+            THEN 'Final Acceptance'
 
-        WHEN MAX(atn.Appr_1_Stat) = 0
-          OR MAX(atn.Appr_2_Stat) = 0
-          OR MAX(atn.Appr_3_Stat) = 0 THEN 'Rejected'
-
-        WHEN MAX(atn.Appr_1_Stat) = 1
-          AND (MAX(atn.Appr_2_Stat) = 1 OR MAX(atn.Appr_2_Code) IS NULL)
-          AND (MAX(atn.Appr_3_Stat) = 1 OR MAX(atn.Appr_3_Code) IS NULL)
-          THEN 'Final Acceptance'
+        WHEN MAX(ISNULL(atn.MAN_REJ, 'N')) = 'Y'
+            THEN 'Rejected'
 
         ELSE 'Pending'
     END AS [OD Status],
@@ -8439,53 +8486,60 @@ END AS [Approver 3 Action Status],
      order by utd desc) as fileIn,
 
     (select top 1
-        'https://erp.autovyn.com/backend/fetch?filePath=' + DOC_PATH
-     from EMP_DOCS
-     where EMP_CODE collate database_default = atn.emp_code collate database_default  
-       and misspunch_inout = 2
-       and dateoffice = atn.dateoffice
+        'https://erp.autovyn.com/backend/fetch?filePath=' + DOC_PATH 
+     from EMP_DOCS 
+     where EMP_CODE collate database_default = atn.emp_code collate database_default   
+       and misspunch_inout = 2 
+       and dateoffice = atn.dateoffice 
      order by utd desc) as fileOut,
 
-    ROW_NUMBER() OVER (ORDER BY MAX(emp.empcode), atn.Mispunch_applied_on, atn.Mispunch_out_applied_on) AS RowNum
-
-FROM attendancetable atn
-LEFT JOIN employeemaster emp ON emp.empcode = atn.emp_code
-
-LEFT JOIN employeemaster Appr1 ON Appr1.empcode = atn.Appr_1_Code
-LEFT JOIN employeemaster Appr2 ON Appr2.empcode = atn.Appr_2_Code
-LEFT JOIN employeemaster Appr3 ON Appr3.empcode = atn.Appr_3_Code
-LEFT JOIN misc_mst reg ON reg.misc_type = 91 AND reg.misc_code = emp.sal_region
-LEFT JOIN misc_mst ch ON ch.misc_type = 627 AND ch.misc_code = emp.channel
-LEFT JOIN misc_mst cl ON cl.misc_type = 626 AND cl.misc_code = emp.CLUSTER
-LEFT JOIN misc_mst br ON br.misc_type = 85 AND br.misc_code = emp.location
-LEFT JOIN misc_mst sec ON sec.misc_type = 81 AND sec.misc_code = emp.section
-LEFT JOIN misc_mst dept ON dept.misc_type = 68 AND dept.misc_code = emp.division
-LEFT JOIN misc_mst std ON std.misc_type = 92 AND std.misc_code = atn.mipunch_reason
-LEFT JOIN misc_mst mirmk ON mirmk.misc_type = 93 AND mirmk.misc_code = atn.MI_Remark
-LEFT JOIN Approval_Matrix am
-  ON am.module_code = '${moduleCode}'
- AND am.EmpCode = emp.empcode
-
-LEFT JOIN employeemaster M1 ON M1.empcode = am.approver1_A
-LEFT JOIN employeemaster M2 ON M2.empcode = am.approver2_A
-LEFT JOIN employeemaster M3 ON M3.empcode = am.approver3_A
-
-WHERE
-    atn.dateoffice BETWEEN '${dateFrom}' AND '${dateto}'
-    AND atn.mipunch_reason NOT IN (4,9,5,6,10,104,120,121,122,123)
-    AND atn.emp_code IN (${query})
-
-GROUP BY
     atn.Mispunch_applied_on,
-    atn.Mispunch_out_applied_on,
-    atn.mipunch_reason,
-    atn.emp_code,
-    atn.dateoffice
-)
+    atn.Mispunch_out_applied_on
 
-SELECT * FROM RankedData
-WHERE RowNum > ${offset} AND RowNum <= ${offset + pageSize}
-ORDER BY RowNum
+FROM attendancetable atn 
+LEFT JOIN employeemaster emp ON emp.empcode = atn.emp_code 
+ 
+LEFT JOIN employeemaster Appr1 ON Appr1.empcode = atn.Appr_1_Code 
+LEFT JOIN employeemaster Appr2 ON Appr2.empcode = atn.Appr_2_Code 
+LEFT JOIN employeemaster Appr3 ON Appr3.empcode = atn.Appr_3_Code 
+LEFT JOIN misc_mst reg ON reg.misc_type = 91 AND reg.misc_code = emp.sal_region 
+LEFT JOIN misc_mst ch ON ch.misc_type = 627 AND ch.misc_code = emp.channel 
+LEFT JOIN misc_mst cl ON cl.misc_type = 626 AND cl.misc_code = emp.CLUSTER 
+LEFT JOIN misc_mst br ON br.misc_type = 85 AND br.misc_code = emp.location 
+LEFT JOIN misc_mst sec ON sec.misc_type = 81 AND sec.misc_code = emp.section 
+LEFT JOIN misc_mst dept ON dept.misc_type = 68 AND dept.misc_code = emp.division 
+LEFT JOIN misc_mst std ON std.misc_type = 92 AND std.misc_code = atn.mipunch_reason 
+LEFT JOIN misc_mst mirmk ON mirmk.misc_type = 93 AND mirmk.misc_code = atn.MI_Remark 
+LEFT JOIN Approval_Matrix am 
+  ON am.module_code = '${moduleCode}' 
+ AND am.EmpCode = emp.empcode 
+ 
+LEFT JOIN employeemaster M1 ON M1.empcode = am.approver1_A 
+LEFT JOIN employeemaster M2 ON M2.empcode = am.approver2_A 
+LEFT JOIN employeemaster M3 ON M3.empcode = am.approver3_A 
+ 
+WHERE 
+    atn.dateoffice BETWEEN '${dateFrom}' AND '${dateto}' 
+    AND atn.mipunch_reason NOT IN (4,9,5,6,10,104,120,121,122,123) 
+    AND atn.emp_code IN (${query}) 
+ 
+GROUP BY 
+    atn.Mispunch_applied_on, 
+    atn.Mispunch_out_applied_on, 
+    atn.mipunch_reason, 
+    atn.emp_code, 
+    atn.dateoffice 
+),
+RankedData AS (
+    SELECT *,
+        ROW_NUMBER() OVER (ORDER BY [Employee Code], Mispunch_applied_on, Mispunch_out_applied_on) AS RowNum
+    FROM RawData
+    WHERE 1=1 ${statusCondition}
+)
+ 
+SELECT * FROM RankedData 
+WHERE RowNum > ${offset} AND RowNum <= ${offset + pageSize} 
+ORDER BY RowNum 
 `;
 
     let txnDetails;
@@ -8545,12 +8599,14 @@ exports.attendance_pivot_report = async function (req, res) {
   try {
     const data = req.body;
 
+    console.log('data', data)
+
     const dateto = data.dateto;
     const dateFrom = data.dateFrom;
 
     // ✅ page/limit must be let (so we can override if needed)
     let page = parseInt(data.page, 10) || 1;
-    let limit = parseInt(data.limit, 10) || 10;
+    let limit = parseInt(data.limit, 10) || parseInt(data.pageSize, 10) || 10;
 
     if (!dateFrom || !dateto) {
       return res.status(400).json({
@@ -8572,8 +8628,8 @@ exports.attendance_pivot_report = async function (req, res) {
     const department = safeCsvNumbers(data.department);
     const emptype = safeCsvNumbers(data.emptype);
 
-    // ✅ GET loc_code FROM HEADER
-    const loc_code = safeCsvNumbers(req.headers.loc_code);
+    // ✅ GET loc_code FROM BODY
+    const loc_code = safeCsvNumbers(req.body.loc_code);
 
     const designation = data.designation;
     const empcode = data.empcode ? String(data.empcode).trim() : null;
@@ -8602,13 +8658,13 @@ exports.attendance_pivot_report = async function (req, res) {
       // HOD-based location filter
       if (location) {
         filterConditions += ` AND em.location IN (
-            SELECT misc_code FROM misc_mst WHERE misc_type = 85 AND misc_hod IN (${location})
+            SELECT misc_code FROM misc_mst WHERE misc_type = 85 AND misc_Code IN (${location})
           )`;
       }
       // Or loc_code header (HOD-based)
       else if (loc_code) {
         filterConditions += ` AND em.location IN (
-            SELECT misc_code FROM misc_mst WHERE misc_type = 85 AND misc_hod IN (${loc_code})
+            SELECT misc_code FROM misc_mst WHERE misc_type = 85 AND misc_Code IN (${loc_code})
           )`;
       }
     }
@@ -8633,19 +8689,43 @@ exports.attendance_pivot_report = async function (req, res) {
       limit = 50000;
     }
 
-    if (LeftEmp != 1) {
-      filterConditions += ` AND em.lastwor_date IS NULL`;
+    if (LeftEmp == 1) {
+      filterConditions += ` AND (em.lastwor_date IS NULL OR LTRIM(RTRIM(em.lastwor_date)) = '')`;
     }
 
-    // ✅ ✅ ✅ TOTAL COUNT - COUNT ATTENDANCE RECORDS NOT EMPLOYEES
-    const countQuery = `
-        SELECT COUNT(*) as totalCount
+    const search = data.search ? String(data.search).trim() : "";
+    if (search) {
+      const s = search.replace(/'/g, "''");
+      filterConditions += ` AND (
+        LTRIM(RTRIM(em.empcode)) LIKE '%${s}%' OR
+        em.empfirstname LIKE '%${s}%' OR
+        em.EMPLASTNAME LIKE '%${s}%' OR
+        CONCAT(ISNULL(em.empfirstname, ''), ' ', ISNULL(em.EMPLASTNAME, '')) LIKE '%${s}%' OR
+        em.EMPLOYEEDESIGNATION LIKE '%${s}%'
+      )`;
+    }
+
+    // ✅ TOTAL COUNT
+    let countQuery;
+    if (empcode) {
+      countQuery = `
+        SELECT COUNT(DISTINCT CONVERT(date, at.dateoffice)) as totalCount
         FROM attendancetable at WITH (NOLOCK)
         INNER JOIN employeemaster em WITH (NOLOCK)
           ON LTRIM(RTRIM(at.emp_code)) = LTRIM(RTRIM(em.empcode))
         WHERE CONVERT(date, at.dateoffice) BETWEEN '${startDate}' AND '${endDate}'
           AND ${filterConditions}
       `;
+    } else {
+      countQuery = `
+        SELECT COUNT(DISTINCT LTRIM(RTRIM(at.emp_code))) as totalCount
+        FROM attendancetable at WITH (NOLOCK)
+        INNER JOIN employeemaster em WITH (NOLOCK)
+          ON LTRIM(RTRIM(at.emp_code)) = LTRIM(RTRIM(em.empcode))
+        WHERE CONVERT(date, at.dateoffice) BETWEEN '${startDate}' AND '${endDate}'
+          AND ${filterConditions}
+      `;
+    }
 
     const countResult = await sequelize.query(countQuery);
     const totalRecords = countResult[0][0]?.totalCount || 0;
@@ -8662,12 +8742,14 @@ exports.attendance_pivot_report = async function (req, res) {
       });
     }
 
-    // ✅ ✅ ✅ PAGINATION - WITH OFFSET/LIMIT ON ATTENDANCE RECORDS
+    // ✅ PAGINATION
     const offset = (page - 1) * limit;
 
-    // ✅ Step-2 main data WITH PAGINATION
-    const mainQuery = `
-        SELECT
+    let mainQuery;
+    if (empcode) {
+      // ✅ Single employee: return all 30-day records
+      mainQuery = `
+        SELECT DISTINCT
           LTRIM(RTRIM(at.emp_code)) AS Empcode,
           LTRIM(RTRIM(em.empcode)) AS EmployeeCode,
           CONCAT(
@@ -8700,10 +8782,60 @@ exports.attendance_pivot_report = async function (req, res) {
         LEFT JOIN misc_mst m6 WITH (NOLOCK) ON m6.misc_type = 68  AND m6.misc_code = em.division
         WHERE CONVERT(date, at.dateoffice) BETWEEN '${startDate}' AND '${endDate}'
           AND ${filterConditions}
-        ORDER BY LTRIM(RTRIM(at.emp_code)) ASC, CONVERT(date, at.dateoffice) ASC
+        ORDER BY LTRIM(RTRIM(at.emp_code)) ASC, CONVERT(varchar(10), CONVERT(date, at.dateoffice), 23) ASC
         OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY
       `;
+    } else {
+      // ✅ Table view: Return 1 row per employee showing their LATEST record
+      mainQuery = `
+        WITH RankedAttendance AS (
+          SELECT
+            LTRIM(RTRIM(at.emp_code)) AS Empcode,
+            LTRIM(RTRIM(em.empcode)) AS EmployeeCode,
+            CONCAT(
+              ISNULL(em.title, ''),
+              CASE WHEN ISNULL(em.title, '') != '' THEN ' ' ELSE '' END,
+              ISNULL(em.empfirstname, ''), ' ', ISNULL(em.EMPLASTNAME, '')
+            ) AS EmployeeName,
+            em.CURRENTJOINDATE AS JoiningDate,
+            ISNULL(m1.misc_name, 'N/A') AS Region,
+            ISNULL(m2.misc_name, 'N/A') AS Channel,
+            ISNULL(m3.misc_name, 'N/A') AS Cluster,
+            ISNULL(m4.misc_name, 'N/A') AS Location,
+            ISNULL(m5.misc_name, 'N/A') AS Section,
+            ISNULL(m6.misc_name, 'N/A') AS Department,
+            em.EMPLOYEEDESIGNATION AS Designation,
+            CONVERT(varchar(10), CONVERT(date, at.dateoffice), 23) AS AttendanceDate,
+            LTRIM(RTRIM(ISNULL(at.status, 'A'))) AS Status,
+            CONVERT(VARCHAR(8), ISNULL(at.in1, '00:00:00'), 108) AS InTime,
+            CONVERT(VARCHAR(8), ISNULL(at.out1, '00:00:00'), 108) AS OutTime,
+            ISNULL(at.In_Photo, '') AS InPhoto,
+            ISNULL(at.Out_Photo, '') AS OutPhoto,
+            ROW_NUMBER() OVER (
+              PARTITION BY LTRIM(RTRIM(at.emp_code))
+              ORDER BY CONVERT(date, at.dateoffice) DESC
+            ) AS rn
+          FROM attendancetable at WITH (NOLOCK)
+          INNER JOIN employeemaster em WITH (NOLOCK)
+            ON LTRIM(RTRIM(at.emp_code)) = LTRIM(RTRIM(em.empcode))
+          LEFT JOIN misc_mst m1 WITH (NOLOCK) ON m1.misc_type = 91  AND m1.misc_code = em.sal_region
+          LEFT JOIN misc_mst m2 WITH (NOLOCK) ON m2.misc_type = 627 AND m2.misc_code = em.channel
+          LEFT JOIN misc_mst m3 WITH (NOLOCK) ON m3.misc_type = 626 AND m3.misc_code = em.cluster
+          LEFT JOIN misc_mst m4 WITH (NOLOCK) ON m4.misc_type = 85  AND m4.misc_code = em.location
+          LEFT JOIN misc_mst m5 WITH (NOLOCK) ON m5.misc_type = 81  AND m5.misc_code = em.section
+          LEFT JOIN misc_mst m6 WITH (NOLOCK) ON m6.misc_type = 68  AND m6.misc_code = em.division
+          WHERE CONVERT(date, at.dateoffice) BETWEEN '${startDate}' AND '${endDate}'
+            AND ${filterConditions}
+        )
+        SELECT *
+        FROM RankedAttendance
+        WHERE rn = 1
+        ORDER BY Empcode ASC
+        OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY
+      `;
+    }
 
+    console.log("mainQuery", mainQuery)
     const result = await sequelize.query(mainQuery);
     let allResults = result[0] || [];
 
@@ -8739,8 +8871,8 @@ exports.attendance_pivot_report = async function (req, res) {
     const images = await sequelize.query(imageQuery);
     const rows = images[0] || [];
 
+    const imageMap = {};
     if (rows.length) {
-      const imageMap = {};
       rows.forEach((img) => {
         imageMap[`${img.emp_code}_${img.AttendanceDate}`] = img;
       });
@@ -8759,6 +8891,75 @@ exports.attendance_pivot_report = async function (req, res) {
           }
         }
         return row;
+      });
+    }
+
+    // ✅ Step-4: For table view, attach all 30 days attendance history for the dialog box
+    if (!empcode && allResults.length > 0) {
+      const pageEmpCodes = allResults
+        .map((r) => `'${String(r.Empcode).replace(/'/g, "''")}'`)
+        .join(",");
+
+      const historyQuery = `
+        SELECT
+          LTRIM(RTRIM(at.emp_code)) AS Empcode,
+          CONVERT(varchar(10), CONVERT(date, at.dateoffice), 23) AS AttendanceDate,
+          LTRIM(RTRIM(ISNULL(at.status, 'A'))) AS Status,
+          CONVERT(VARCHAR(8), ISNULL(at.in1, '00:00:00'), 108) AS InTime,
+          CONVERT(VARCHAR(8), ISNULL(at.out1, '00:00:00'), 108) AS OutTime,
+          ISNULL(at.In_Photo, '') AS InPhoto,
+          ISNULL(at.Out_Photo, '') AS OutPhoto
+        FROM attendancetable at WITH (NOLOCK)
+        WHERE CONVERT(date, at.dateoffice) BETWEEN '${startDate}' AND '${endDate}'
+          AND LTRIM(RTRIM(at.emp_code)) IN (${pageEmpCodes})
+        ORDER BY LTRIM(RTRIM(at.emp_code)) ASC, CONVERT(date, at.dateoffice) ASC
+      `;
+
+      const historyResult = await sequelize.query(historyQuery);
+      const historyRows = historyResult[0] || [];
+
+      const historyMap = {};
+      historyRows.forEach((h) => {
+        const key = `${h.Empcode}_${h.AttendanceDate}`;
+        const hit = imageMap[key];
+        if (hit) {
+          if (hit.In_Photo?.trim()) {
+            h.InPhotoUrl =
+              "https://erp.autovyn.com/backend/fetch?filePath=" + hit.In_Photo;
+          }
+          if (hit.Out_Photo?.trim()) {
+            h.OutPhotoUrl =
+              "https://erp.autovyn.com/backend/fetch?filePath=" + hit.Out_Photo;
+          }
+        }
+        const empCode = String(h.Empcode || "").trim();
+        if (!historyMap[empCode]) {
+          historyMap[empCode] = [];
+        }
+        historyMap[empCode].push(h);
+      });
+
+      allResults.forEach((r) => {
+        const empCode = String(r.Empcode || "").trim();
+        const empHistory = historyMap[empCode] || [];
+        r.attendance_history = empHistory;
+        r.attendance_records = empHistory;
+        r.attendance = empHistory;
+        r.records = empHistory;
+
+        const paid = empHistory.filter((h) =>
+          ["P", "P2F", "PL", "CL", "SL", "H", "WO"].includes(
+            String(h.Status).trim().toUpperCase()
+          )
+        ).length;
+        const penalty = empHistory.filter((h) =>
+          ["A", "LWP"].includes(String(h.Status).trim().toUpperCase())
+        ).length;
+
+        r["Paid Days"] = paid;
+        r["Total Penalty Days"] = penalty;
+        r["MonthCount"] = empHistory.length;
+        r["Month Count"] = empHistory.length;
       });
     }
 
@@ -10801,6 +11002,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
     Continuous_Max,
     is_carry,
     dis_back_date,
+    auto_approve,
     App_Type,
   } = BodyData;
 
@@ -10842,53 +11044,25 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
 
   let Export_Type;
 
-  if (App_Type === "Mobile App") {
+  if (App_Type === "User" || App_Type === "USER & HR") {
     Export_Type = 1;
-  } else if (App_Type === "Web App") {
+  } else if (App_Type === "HR") {
     Export_Type = 2;
+  } else if (App_Type === "Deactive") {
+    Export_Type = 33;
   } else {
     return res.status(400).send({
       success: false,
-      message: "Invalid App_Type. Select Mobile App or Web App.",
+      message: "Invalid App_Type. Select USER & HR or HR.",
     });
   }
 
   // ---------------------------------------------------------
-  // In-Time / Out-Time Status Validation
+  // In-Time / Out-Time / Monthly Leave Limit & Leave Value Validation
   //
-  // Misc_Num1 = In-Time Status
-  // Misc_Num2 = Out-Time Status
-  //
-  // 0 = Actual
-  // 1 = Shift Time
-  // 2 = Not Required
+  // Misc_Num1 = Monthly Leave Limit Count (Max leaves in a month)
+  // Misc_Num2 = Leave Value (Matches Misc_Dtl3)
   // ---------------------------------------------------------
-
-  if (
-    Misc_Num1 !== null &&
-    Misc_Num1 !== undefined &&
-    Misc_Num1 !== "" &&
-    ![0, 1, 2].includes(Number(Misc_Num1))
-  ) {
-    return res.status(400).send({
-      success: false,
-      message:
-        "Invalid Misc_Num1. Allowed values are 0 (Actual), 1 (Shift Time), 2 (Not Required).",
-    });
-  }
-
-  if (
-    Misc_Num2 !== null &&
-    Misc_Num2 !== undefined &&
-    Misc_Num2 !== "" &&
-    ![0, 1, 2].includes(Number(Misc_Num2))
-  ) {
-    return res.status(400).send({
-      success: false,
-      message:
-        "Invalid Misc_Num2. Allowed values are 0 (Actual), 1 (Shift Time), 2 (Not Required).",
-    });
-  }
 
   // ---------------------------------------------------------
   // Assessable Column Validation
@@ -10940,65 +11114,108 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
     console.log("Transaction started");
 
     // -------------------------------------------------------
-    // Duplicate Policy Check
-    // Same Policy Name + Same Location
+    // Determine Target Misc_Code & Check if Record Already Exists
     // -------------------------------------------------------
+    let targetMiscCode = null;
+    let isExplicitCode = false;
 
-    const [Check] = await sequelize.query(
-      `
-      SELECT Misc_Code
-      FROM Misc_Mst
-      WHERE
-        UPPER(LTRIM(RTRIM(Misc_Name))) =
-        UPPER(LTRIM(RTRIM(:Misc_Name)))
-        AND Misc_Type = :Misc_Type
-        AND Loc_Code = :Loc_Code
-        AND ISNULL(Export_Type, 0) <> 33
-      `,
-      {
-        replacements: {
-          Misc_Name: Misc_Name.trim(),
-          Misc_Type: Misc_Type,
-          Loc_Code: Number(Loc_Code),
-        },
-        transaction: t,
-      }
-    );
-
-    if (Check.length > 0) {
-      await t.rollback();
-
-      return res.status(409).send({
-        success: false,
-        message: "This Leave/Mispunch Policy Already Exist",
-      });
+    if (
+      BodyData.Misc_Code !== undefined &&
+      BodyData.Misc_Code !== null &&
+      BodyData.Misc_Code !== "" &&
+      Number(BodyData.Misc_Code) > 0
+    ) {
+      targetMiscCode = Number(BodyData.Misc_Code);
+      isExplicitCode = true;
     }
 
-    // -------------------------------------------------------
-    // Generate Misc_Code
-    //
-    // Misc_Code is NOT an identity column.
-    // Therefore API will generate it manually.
-    // -------------------------------------------------------
+    let existingRecord = null;
 
-    const [MaxCodeResult] = await sequelize.query(
-      `
-      SELECT ISNULL(MAX(Misc_Code), 0) AS MaxMiscCode
-      FROM Misc_Mst
-      WHERE Misc_Type = :Misc_Type
-      `,
-      {
-        replacements: {
-          Misc_Type: Misc_Type,
-        },
-        transaction: t,
+    if (isExplicitCode) {
+      const [ExistingByCode] = await sequelize.query(
+        `
+        SELECT Misc_Code, UTD, Export_Type
+        FROM Misc_Mst
+        WHERE
+          Misc_Type = :Misc_Type
+          AND Loc_Code = :Loc_Code
+          AND Misc_Code = :Misc_Code
+        `,
+        {
+          replacements: {
+            Misc_Type: Misc_Type,
+            Loc_Code: Number(Loc_Code),
+            Misc_Code: targetMiscCode,
+          },
+          transaction: t,
+        }
+      );
+
+      if (ExistingByCode.length > 0) {
+        existingRecord = ExistingByCode[0];
       }
-    );
+    } else {
+      const [ExistingByName] = await sequelize.query(
+        `
+        SELECT Misc_Code, UTD, Export_Type
+        FROM Misc_Mst
+        WHERE
+          UPPER(LTRIM(RTRIM(Misc_Name))) = UPPER(LTRIM(RTRIM(:Misc_Name)))
+          AND Misc_Type = :Misc_Type
+          AND Loc_Code = :Loc_Code
+          AND ISNULL(Export_Type, 0) <> 33
+        `,
+        {
+          replacements: {
+            Misc_Name: Misc_Name.trim(),
+            Misc_Type: Misc_Type,
+            Loc_Code: Number(Loc_Code),
+          },
+          transaction: t,
+        }
+      );
 
-    const newMiscCode =
-      Number(MaxCodeResult[0]?.MaxMiscCode || 0) + 1;
+      if (ExistingByName.length > 0) {
+        existingRecord = ExistingByName[0];
+        targetMiscCode = existingRecord.Misc_Code;
+      }
+    }
 
-    console.log("Generated Misc_Code:", newMiscCode);
+    // List of reserved Leave Misc_Codes
+    const RESERVED_LEAVE_CODES = [4, 5, 6, 9, 10, 104, 120, 121, 122, 123];
+
+    // If still no targetMiscCode, generate next available code skipping reserved leave codes and existing codes
+    if (!targetMiscCode) {
+      const [ExistingCodesResult] = await sequelize.query(
+        `
+        SELECT DISTINCT Misc_Code
+        FROM Misc_Mst
+        WHERE Misc_Type = :Misc_Type
+        `,
+        {
+          replacements: {
+            Misc_Type: Misc_Type,
+          },
+          transaction: t,
+        }
+      );
+
+      const existingCodesSet = new Set(
+        ExistingCodesResult.map((row) => Number(row.Misc_Code))
+      );
+
+      let candidateCode = 1;
+      while (
+        existingCodesSet.has(candidateCode) ||
+        RESERVED_LEAVE_CODES.includes(candidateCode)
+      ) {
+        candidateCode++;
+      }
+
+      targetMiscCode = candidateCode;
+    }
+
+    console.log("Assigned/Target Misc_Code:", targetMiscCode, "Existing Record found:", !!existingRecord);
 
     // -------------------------------------------------------
     // Prepare Assessable Column
@@ -11058,85 +11275,166 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
 
     const miscDtl1 =
       Misc_Dtl1 !== undefined &&
-      Misc_Dtl1 !== null &&
-      Misc_Dtl1 !== ""
+        Misc_Dtl1 !== null &&
+        Misc_Dtl1 !== ""
         ? Misc_Dtl1
         : null;
 
     const miscDtl2 =
       Misc_Dtl2 !== undefined &&
-      Misc_Dtl2 !== null &&
-      Misc_Dtl2 !== ""
+        Misc_Dtl2 !== null &&
+        Misc_Dtl2 !== ""
         ? Misc_Dtl2
         : null;
 
     const miscDtl3 =
       Misc_Dtl3 !== undefined &&
-      Misc_Dtl3 !== null &&
-      Misc_Dtl3 !== ""
+        Misc_Dtl3 !== null &&
+        Misc_Dtl3 !== ""
         ? Misc_Dtl3
         : null;
 
     const ccGroup =
       CC_Group !== undefined &&
-      CC_Group !== null &&
-      CC_Group !== ""
+        CC_Group !== null &&
+        CC_Group !== ""
         ? CC_Group
         : null;
 
     const ccLedg =
       CC_Ledg !== undefined &&
-      CC_Ledg !== null &&
-      CC_Ledg !== ""
+        CC_Ledg !== null &&
+        CC_Ledg !== ""
         ? CC_Ledg
         : null;
 
     const minValue =
       MIN_VALUE !== undefined &&
-      MIN_VALUE !== null &&
-      MIN_VALUE !== ""
+        MIN_VALUE !== null &&
+        MIN_VALUE !== ""
         ? MIN_VALUE
         : null;
 
     const continuousMax =
       Continuous_Max !== undefined &&
-      Continuous_Max !== null &&
-      Continuous_Max !== ""
+        Continuous_Max !== null &&
+        Continuous_Max !== ""
         ? Continuous_Max
         : null;
 
     const isCarry =
       is_carry !== undefined &&
-      is_carry !== null &&
-      is_carry !== ""
-        ? is_carry
+        is_carry !== null &&
+        is_carry !== "" &&
+        (Number(is_carry) === 1 || is_carry === "1")
+        ? 1
         : null;
 
     const disBackDate =
       dis_back_date !== undefined &&
-      dis_back_date !== null &&
-      dis_back_date !== ""
+        dis_back_date !== null &&
+        dis_back_date !== ""
         ? dis_back_date
         : null;
 
-    // -------------------------------------------------------
-    // INSERT
-    //
-    // Misc_Code -> Manually inserted
-    // UTD       -> NOT inserted because it is IDENTITY
-    //
-    // Export_Type:
-    // Mobile App = 1
-    // Web App    = 2
-    //
-    // Misc_Num1:
-    // In-Time Status
-    //
-    // Misc_Num2:
-    // Out-Time Status
-    // -------------------------------------------------------
+    const autoApprove =
+      auto_approve === 1 ||
+        auto_approve === "1" ||
+        auto_approve === true ||
+        String(auto_approve).toLowerCase() === "true"
+        ? 1
+        : 0;
 
-    console.log("Starting Misc_Mst insert");
+    if (existingRecord) {
+      if (Number(existingRecord.Export_Type) === 33) {
+        console.log("Deactivated record found for Misc_Code:", targetMiscCode, ". Reactivating with new values...");
+
+        await sequelize.query(
+          `
+          UPDATE Misc_Mst
+          SET
+            Misc_Name = :Misc_Name,
+            Misc_Abbr = :Misc_Abbr,
+            Misc_Dtl1 = :Misc_Dtl1,
+            Misc_Dtl2 = :Misc_Dtl2,
+            Misc_Dtl3 = :Misc_Dtl3,
+            Misc_Num1 = :Misc_Num1,
+            Misc_Num2 = :Misc_Num2,
+            CC_Group = :CC_Group,
+            CC_Ledg = :CC_Ledg,
+            Assessable_Column = :Assessable_Column,
+            MIN_VALUE = :MIN_VALUE,
+            Continuous_Max = :Continuous_Max,
+            is_carry = :is_carry,
+            dis_back_date = :dis_back_date,
+            auto_approve = :auto_approve,
+            Export_Type = :Export_Type
+          WHERE
+            Misc_Type = :Misc_Type
+            AND Loc_Code = :Loc_Code
+            AND Misc_Code = :Misc_Code
+          `,
+          {
+            replacements: {
+              Misc_Type: Misc_Type,
+              Misc_Code: targetMiscCode,
+              Misc_Name: Misc_Name.trim().toUpperCase(),
+              Misc_Abbr: Misc_Abbr.trim(),
+              Misc_Dtl1: miscDtl1,
+              Misc_Dtl2: miscDtl2,
+              Misc_Dtl3: miscDtl3,
+              Misc_Num1: miscNum1Value,
+              Misc_Num2: miscNum2Value,
+              CC_Group: ccGroup,
+              CC_Ledg: ccLedg,
+              Assessable_Column: assessableValue,
+              MIN_VALUE: minValue,
+              Continuous_Max: continuousMax,
+              is_carry: isCarry,
+              dis_back_date: disBackDate,
+              auto_approve: autoApprove,
+              Export_Type: Export_Type,
+              Loc_Code: Number(Loc_Code),
+            },
+            transaction: t,
+            logging: console.log,
+          }
+        );
+
+        await t.commit();
+        console.log("Transaction committed successfully (reactivated)");
+
+        return res.status(200).send({
+          success: true,
+          message: "Leave/Mispunch Policy Saved Successfully",
+          data: {
+            Misc_Type: Misc_Type,
+            Misc_Code: targetMiscCode,
+            Misc_Name: Misc_Name.trim().toUpperCase(),
+            Misc_Abbr: Misc_Abbr.trim(),
+            Loc_Code: Number(Loc_Code),
+            Misc_Num1: miscNum1Value,
+            Misc_Num2: miscNum2Value,
+            Assessable_Column: assessableValue,
+            MIN_VALUE: minValue,
+            Continuous_Max: continuousMax,
+            is_carry: isCarry,
+            dis_back_date: disBackDate,
+            Export_Type: Export_Type,
+          },
+        });
+      } else {
+        console.log("Record already exists and active for Misc_Code:", targetMiscCode, "Rejecting save, requesting update");
+        await t.rollback();
+
+        return res.status(409).send({
+          success: false,
+          message: "This Leave Type / Policy already exists in this location. Please use the Update button to modify it.",
+        });
+      }
+    }
+
+    console.log("Starting Misc_Mst insert for Misc_Code:", targetMiscCode);
 
     await sequelize.query(
       `
@@ -11158,6 +11456,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
         Continuous_Max,
         is_carry,
         dis_back_date,
+        auto_approve,
         Export_Type,
         ServerId,
         Loc_code
@@ -11180,6 +11479,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
         :Continuous_Max,
         :is_carry,
         :dis_back_date,
+        :auto_approve,
         :Export_Type,
         1,
         :Loc_code
@@ -11188,51 +11488,31 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
       {
         replacements: {
           Misc_Type: Misc_Type,
-
-          Misc_Code: newMiscCode,
-
+          Misc_Code: targetMiscCode,
           Misc_Name: Misc_Name.trim().toUpperCase(),
-
           Misc_Abbr: Misc_Abbr.trim(),
-
           Misc_Dtl1: miscDtl1,
-
           Misc_Dtl2: miscDtl2,
-
           Misc_Dtl3: miscDtl3,
-
-          // In-Time Status
           Misc_Num1: miscNum1Value,
-
-          // Out-Time Status
           Misc_Num2: miscNum2Value,
-
           CC_Group: ccGroup,
-
           CC_Ledg: ccLedg,
-
           Assessable_Column: assessableValue,
-
           MIN_VALUE: minValue,
-
           Continuous_Max: continuousMax,
-
           is_carry: isCarry,
-
           dis_back_date: disBackDate,
-
+          auto_approve: autoApprove,
           Export_Type: Export_Type,
-
           Loc_code: Number(Loc_Code),
         },
-
         transaction: t,
-
         logging: console.log,
       }
     );
 
-    console.log("Misc_Mst insert successful");
+    console.log("Misc_Mst insert successful for Misc_Code:", targetMiscCode);
 
     // -------------------------------------------------------
     // Commit
@@ -11253,7 +11533,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
       data: {
         Misc_Type: Misc_Type,
 
-        Misc_Code: newMiscCode,
+        Misc_Code: targetMiscCode,
 
         Misc_Name: Misc_Name.trim().toUpperCase(),
 
@@ -11332,6 +11612,385 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
 };
 
 // ============================================================
+// UPDATE LEAVE / MISPUNCH POLICY
+// ============================================================
+exports.updateLeaveMispunchPolicy = async function (req, res) {
+  const BodyData = req.body;
+
+  console.log(BodyData, "Update Leave/Mispunch Policy req.body");
+
+  const {
+    Misc_Code,
+    UTD,
+    Misc_Name,
+    Misc_Abbr,
+    Misc_Dtl1,
+    Misc_Dtl2,
+    Misc_Dtl3,
+    Misc_Num1,
+    Misc_Num2,
+    Loc_Code,
+    CC_Group,
+    CC_Ledg,
+    Assessable_Column,
+    MIN_VALUE,
+    Continuous_Max,
+    is_carry,
+    dis_back_date,
+    auto_approve,
+    App_Type,
+  } = BodyData;
+
+  // ---------------------------------------------------------
+  // Basic Validation
+  // ---------------------------------------------------------
+
+  if (Misc_Code === undefined || Misc_Code === null || Misc_Code === "") {
+    return res.status(400).send({
+      success: false,
+      message: "Misc_Code is required for update",
+    });
+  }
+
+  if (!Misc_Name || !Misc_Name.trim()) {
+    return res.status(400).send({
+      success: false,
+      message: "Policy Name is required",
+    });
+  }
+
+  if (!Misc_Abbr || !Misc_Abbr.trim()) {
+    return res.status(400).send({
+      success: false,
+      message: "Policy Status is required",
+    });
+  }
+
+  if (
+    Loc_Code === undefined ||
+    Loc_Code === null ||
+    Loc_Code === ""
+  ) {
+    return res.status(400).send({
+      success: false,
+      message: "Location is required",
+    });
+  }
+
+  // ---------------------------------------------------------
+  // App Type
+  // Mobile App = Export_Type 1
+  // Web App    = Export_Type 2
+  // ---------------------------------------------------------
+
+  let Export_Type;
+
+  if (App_Type === "User" || App_Type === "USER & HR") {
+    Export_Type = 1;
+  } else if (App_Type === "HR") {
+    Export_Type = 2;
+  } else if (App_Type === "Deactive") {
+    Export_Type = 33;
+  } else {
+    return res.status(400).send({
+      success: false,
+      message: "Invalid Policy Type. Select USER&HR or HR.",
+    });
+  }
+
+  // ---------------------------------------------------------
+  // In-Time / Out-Time / Monthly Leave Limit & Leave Value Validation
+  //
+  // Misc_Num1 = Monthly Leave Limit Count (Max leaves in a month)
+  // Misc_Num2 = Leave Value (Matches Misc_Dtl3)
+  // ---------------------------------------------------------
+
+  // ---------------------------------------------------------
+  // Assessable Column Validation
+  // ---------------------------------------------------------
+
+  if (
+    Assessable_Column !== null &&
+    Assessable_Column !== undefined &&
+    Assessable_Column !== "" &&
+    ![1, 2, 3, 4].includes(Number(Assessable_Column))
+  ) {
+    return res.status(400).send({
+      success: false,
+      message:
+        "Invalid Assessable_Column. Allowed values are NULL (Mispunch), 1 (Full Day Leave), 2 (Half Day Leave), 3 (Full Leave Without Payment), 4 (Half Day Leave Without Pay).",
+    });
+  }
+
+  const Misc_Type = 92;
+
+  let sequelize;
+  let t;
+
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+
+    t = await sequelize.transaction();
+
+    // -------------------------------------------------------
+    // Duplicate Policy Check (Another record with same name & location but different Misc_Code)
+    // Only check if not deactivating (Export_Type !== 33)
+    // -------------------------------------------------------
+
+    if (Export_Type !== 33) {
+      const [Check] = await sequelize.query(
+        `
+        SELECT Misc_Code
+        FROM Misc_Mst
+        WHERE
+          UPPER(LTRIM(RTRIM(Misc_Name))) = UPPER(LTRIM(RTRIM(:Misc_Name)))
+          AND Misc_Type = :Misc_Type
+          AND Loc_Code = :Loc_Code
+          AND Misc_Code <> :Misc_Code
+          AND ISNULL(Export_Type, 0) <> 33
+        `,
+        {
+          replacements: {
+            Misc_Name: Misc_Name.trim(),
+            Misc_Type: Misc_Type,
+            Loc_Code: Number(Loc_Code),
+            Misc_Code: Number(Misc_Code),
+          },
+          transaction: t,
+        }
+      );
+
+      if (Check.length > 0) {
+        await t.rollback();
+
+        return res.status(409).send({
+          success: false,
+          message: "Another Leave/Mispunch Policy with this name already exists in this location",
+        });
+      }
+    }
+
+    // -------------------------------------------------------
+    // Prepare Values
+    // -------------------------------------------------------
+
+    let assessableValue = null;
+    if (
+      Assessable_Column !== null &&
+      Assessable_Column !== undefined &&
+      Assessable_Column !== ""
+    ) {
+      assessableValue = Number(Assessable_Column);
+    }
+
+    let miscNum1Value = null;
+    if (
+      Misc_Num1 !== null &&
+      Misc_Num1 !== undefined &&
+      Misc_Num1 !== ""
+    ) {
+      miscNum1Value = Number(Misc_Num1);
+    }
+
+    let miscNum2Value = null;
+    if (
+      Misc_Num2 !== null &&
+      Misc_Num2 !== undefined &&
+      Misc_Num2 !== ""
+    ) {
+      miscNum2Value = Number(Misc_Num2);
+    }
+
+    const miscDtl1 =
+      Misc_Dtl1 !== undefined &&
+        Misc_Dtl1 !== null &&
+        Misc_Dtl1 !== ""
+        ? Misc_Dtl1
+        : null;
+
+    const miscDtl2 =
+      Misc_Dtl2 !== undefined &&
+        Misc_Dtl2 !== null &&
+        Misc_Dtl2 !== ""
+        ? Misc_Dtl2
+        : null;
+
+    const miscDtl3 =
+      Misc_Dtl3 !== undefined &&
+        Misc_Dtl3 !== null &&
+        Misc_Dtl3 !== ""
+        ? Misc_Dtl3
+        : null;
+
+    const ccGroup =
+      CC_Group !== undefined &&
+        CC_Group !== null &&
+        CC_Group !== ""
+        ? CC_Group
+        : null;
+
+    const ccLedg =
+      CC_Ledg !== undefined &&
+        CC_Ledg !== null &&
+        CC_Ledg !== ""
+        ? CC_Ledg
+        : null;
+
+    const minValue =
+      MIN_VALUE !== undefined &&
+        MIN_VALUE !== null &&
+        MIN_VALUE !== ""
+        ? MIN_VALUE
+        : null;
+
+    const continuousMax =
+      Continuous_Max !== undefined &&
+        Continuous_Max !== null &&
+        Continuous_Max !== ""
+        ? Continuous_Max
+        : null;
+
+    const isCarry =
+      is_carry !== undefined &&
+        is_carry !== null &&
+        is_carry !== "" &&
+        (Number(is_carry) === 1 || is_carry === "1")
+        ? 1
+        : null;
+
+    const disBackDate =
+      dis_back_date !== undefined &&
+        dis_back_date !== null &&
+        dis_back_date !== ""
+        ? dis_back_date
+        : null;
+
+    const autoApprove =
+      auto_approve === 1 ||
+        auto_approve === "1" ||
+        auto_approve === true ||
+        String(auto_approve).toLowerCase() === "true"
+        ? 1
+        : 0;
+
+    // -------------------------------------------------------
+    // UPDATE
+    // Same Misc_Code is updated, no new Misc_Code generated
+    // -------------------------------------------------------
+
+    let whereClause = `WHERE Misc_Type = :Misc_Type AND Misc_Code = :Misc_Code`;
+    const replacements = {
+      Misc_Type: Misc_Type,
+      Misc_Code: Number(Misc_Code),
+      Misc_Name: Misc_Name.trim().toUpperCase(),
+      Misc_Abbr: Misc_Abbr.trim(),
+      Misc_Dtl1: miscDtl1,
+      Misc_Dtl2: miscDtl2,
+      Misc_Dtl3: miscDtl3,
+      Misc_Num1: miscNum1Value,
+      Misc_Num2: miscNum2Value,
+      CC_Group: ccGroup,
+      CC_Ledg: ccLedg,
+      Assessable_Column: assessableValue,
+      MIN_VALUE: minValue,
+      Continuous_Max: continuousMax,
+      is_carry: isCarry,
+      dis_back_date: disBackDate,
+      auto_approve: autoApprove,
+      Export_Type: Export_Type,
+      Loc_code: Number(Loc_Code),
+    };
+
+    if (UTD) {
+      whereClause += ` AND UTD = :UTD`;
+      replacements.UTD = Number(UTD);
+    }
+
+    await sequelize.query(
+      `
+      UPDATE Misc_Mst
+      SET
+        Misc_Name = :Misc_Name,
+        Misc_Abbr = :Misc_Abbr,
+        Misc_Dtl1 = :Misc_Dtl1,
+        Misc_Dtl2 = :Misc_Dtl2,
+        Misc_Dtl3 = :Misc_Dtl3,
+        Misc_Num1 = :Misc_Num1,
+        Misc_Num2 = :Misc_Num2,
+        CC_Group = :CC_Group,
+        CC_Ledg = :CC_Ledg,
+        Assessable_Column = :Assessable_Column,
+        MIN_VALUE = :MIN_VALUE,
+        Continuous_Max = :Continuous_Max,
+        is_carry = :is_carry,
+        dis_back_date = :dis_back_date,
+        auto_approve = :auto_approve,
+        Export_Type = :Export_Type,
+        Loc_code = :Loc_code
+      ${whereClause}
+      `,
+      {
+        replacements,
+        transaction: t,
+        logging: console.log,
+      }
+    );
+
+    await t.commit();
+
+    return res.status(200).send({
+      success: true,
+      message: "Leave/Mispunch Policy Updated Successfully",
+      data: {
+        Misc_Type: Misc_Type,
+        Misc_Code: Number(Misc_Code),
+        Misc_Name: Misc_Name.trim().toUpperCase(),
+        Misc_Abbr: Misc_Abbr.trim(),
+        Loc_Code: Number(Loc_Code),
+        Misc_Num1: miscNum1Value,
+        Misc_Num2: miscNum2Value,
+        Assessable_Column: assessableValue,
+        MIN_VALUE: minValue,
+        Continuous_Max: continuousMax,
+        is_carry: isCarry,
+        dis_back_date: disBackDate,
+        Export_Type: Export_Type,
+      },
+    });
+  } catch (error) {
+    console.log("========================================");
+    console.log("updateLeaveMispunchPolicy ERROR");
+    console.log("========================================");
+    console.log("Error Name:", error?.name);
+    console.log("Error Message:", error?.message);
+    console.log("Error SQL:", error?.sql);
+    console.log("Error Parent:", error?.parent);
+    console.log("Error Original:", error?.original);
+    console.log("Error Stack:", error?.stack);
+
+    if (t) {
+      try {
+        await t.rollback();
+      } catch (rollbackError) {
+        console.log("Transaction rollback error:", rollbackError);
+      }
+    }
+
+    return res.status(500).send({
+      success: false,
+      message: "An error occurred while updating Leave/Mispunch Policy.",
+      error: error?.message || "Unknown database error",
+      sql: error?.sql || null,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+      console.log("Connection has been closed.");
+    }
+  }
+};
+
+// ============================================================
 // GET LEAVE / MISPUNCH POLICIES
 // ============================================================
 exports.getLeaveMispunchPolicies = async function (req, res) {
@@ -11339,7 +11998,12 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
   try {
     sequelize = await dbname(req, req.headers.compcode);
 
-    const Loc_Code = req.body?.Loc_Code || req.query?.Loc_Code || null;
+    const Loc_Code =
+      req.body?.Loc_Code ||
+      req.query?.Loc_Code ||
+      req.headers?.branch ||
+      req.headers?.loc_code ||
+      null;
 
     let query = `
       SELECT 
@@ -11360,6 +12024,7 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
         M.Continuous_Max,
         M.is_carry,
         M.dis_back_date,
+        M.auto_approve,
         M.Export_Type,
         M.Loc_code,
         (SELECT TOP 1 Godw_Name FROM Godown_Mst WHERE Godw_Code = M.Loc_code) AS Loc_Name
@@ -11371,8 +12036,18 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
     const replacements = {};
 
     if (Loc_Code) {
-      query += ` AND M.Loc_code = :Loc_Code`;
-      replacements.Loc_Code = Number(Loc_Code);
+      if (typeof Loc_Code === "string" && Loc_Code.includes(",")) {
+        const branches = Loc_Code.split(",")
+          .map((b) => Number(b.trim()))
+          .filter((b) => !isNaN(b));
+        if (branches.length > 0) {
+          query += ` AND M.Loc_code IN (:branches)`;
+          replacements.branches = branches;
+        }
+      } else if (!isNaN(Number(Loc_Code))) {
+        query += ` AND M.Loc_code = :Loc_Code`;
+        replacements.Loc_Code = Number(Loc_Code);
+      }
     }
 
     query += ` ORDER BY M.UTD DESC`;
@@ -11399,3 +12074,2824 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
     }
   }
 };
+
+async function uploadFilesProfileUpdate(files, Comp_Code, Created_by) {
+  try {
+    let dataArray = [];
+    console.log(files, "files")
+    console.log(typeof Comp_Code, Comp_Code);
+    console.log(typeof Created_by, Created_by);
+
+
+    await Promise.all(
+      files?.map(async (file, index) => {
+        // ✅ Detect folder from fieldname
+        let folderName = "others";
+        let misspunch_inout_value;
+        if (file.fieldname.includes("adhar")) {
+          folderName = "adhar";
+          misspunch_inout_value = 2;
+        } else if (file.fieldname.includes("pan")) {
+          folderName = "pan";
+          misspunch_inout_value = 3;
+        } else if (file.fieldname.includes("salarySlip")) {
+          folderName = "salarySlip";
+          misspunch_inout_value = 4;
+        } else if (file.fieldname.includes("profileImage")) {
+          folderName = "profileImage";
+          misspunch_inout_value = 1;
+        } else if (file.fieldname.includes("otherDocument")) {
+          folderName = "otherDocument";
+          misspunch_inout_value = 5;
+        } else if (file.fieldname.includes("faceImage")) {
+          folderName = "faceImage";
+          misspunch_inout_value = 6;
+        }
+
+        // ✅ Construct folder path
+        // const customPath = `${Comp_Code.toLowerCase}/${Created_by}/${folderName.toLowerCase}/`;
+        const customPath = `${Comp_Code.toLowerCase()}/${Created_by}/${folderName.toLowerCase()}/`;
+
+        console.log(customPath, "customPath")
+        const ext = path.extname(file.originalname);
+        const randomUUID = uuidv4();
+        const fileName = randomUUID + ext;
+
+        const formData = new FormData();
+        formData.append("photo", file.buffer, fileName);
+        formData.append("customPath", customPath);
+
+        try {
+          const response = await axios.post(
+            `${FILE_UPLOAD_BASE_URL}/upload-photo`,
+            formData,
+            {
+              headers: formData.getHeaders(),
+            }
+          );
+          console.log(
+            `✔️ Image "${file.originalname}" uploaded successfully to ${folderName}`
+          );
+        } catch (error) {
+          console.error(`❌ Error uploading image ${index}:`, error.message);
+        }
+
+        const data = {
+          SRNO: index,
+          EMP_CODE: Created_by,
+          Created_by: Created_by,
+          DOC_NAME: file.originalname,
+          misspunch_inout: misspunch_inout_value,
+          columndoc_type: "EMPLOYEE",
+          doc_type: folderName,
+          DOC_PATH: `${customPath}${fileName}`,
+        };
+
+        console.log(data, "📦 data");
+        dataArray.push(data);
+      })
+    );
+
+    console.log(dataArray, "✅ Final Uploaded Files Data");
+    return dataArray;
+  } catch (e) {
+    console.log("❌ Upload error:", e);
+  }
+}
+
+function toISOFormat(dateStr) {
+  if (!dateStr || dateStr === "-/-/-") return null;
+
+  const d = new Date(dateStr);
+
+  if (isNaN(d)) return null;
+
+  // Return ISO without converting timezone manually
+  return d.toISOString();
+}
+
+exports.updateEmpProfile = async function (req, res) {
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+    const {
+      pAddress1,
+      pAddress2,
+      pCity,
+      pPinCode,
+      pState,
+      cAddress1,
+      cAddress2,
+      cCity,
+      cPincode,
+      cState,
+      mobileNo,
+      emergencyName,
+      emergencyNumber,
+      panNo,
+      passportNo,
+      passportExpiryDate,
+      bloodGroup,
+      dob,
+      gender,
+      maritialStatus,
+      dom,
+      skills,
+      basicQualification,
+      professionalQualification,
+      fatherName,
+      fatherOccupation,
+      motherName,
+      spouseName,
+      spouseGender,
+      siblingName,
+      siblingContactNumber,
+      previousCompanyName,
+      pCompanyCity,
+      pCompanyContactNumber,
+      pJoiningDate,
+      preEndDate,
+      pDesignation,
+      coporateMailId,
+      dLicenseIssueDate,
+      dLicenseIssuePlace,
+      empHeight,
+      empWeight,
+      alternateMailId,
+      childrenDetails,
+      languageDetails,
+      adharNo,
+      pfNumber,
+      esiNumber,
+      landlineNumber,
+      fatherMobile,
+      motherMobile,
+      spouseMobile,
+      relCode,
+      driving_licence,
+      empCode,
+      LIN_NO,
+      faceEmbedding
+    } = req.body;
+    console.log(req.files, "files");
+    console.log(typeof req.headers.compcode, req.headers.compcode);
+
+
+    const EMP_DOCS_data = await uploadFilesProfileUpdate(
+      req.files,
+      req.headers?.compcode?.split("-")[0].toUpperCase(),
+      empCode
+    );
+    console.log("=== FACE EMBEDDING DEBUG ===");
+    console.log("typeof faceEmbedding:", typeof faceEmbedding);
+    console.log("faceEmbedding value:", faceEmbedding);
+    console.log("faceEmbedding length:", faceEmbedding ? faceEmbedding.length : 0);
+    console.log("============================");
+
+    // Fetch MOB_DOC_APPR flag from COMP_KEYDATA
+    const [keyData] = await sequelize.query(`
+      SELECT TOP 1 ISNULL(MOB_DOC_APPR, 0) AS MOB_DOC_APPR
+      FROM COMP_KEYDATA
+    `);
+    const mobDocAppr = keyData && keyData[0] ? Number(keyData[0].MOB_DOC_APPR) : 0;
+
+    if (mobDocAppr === 0) {
+      const check_data = await sequelize.query(
+        `select * from EMP_DOCS where columndoc_type = 'employee' and EMP_CODE = '${empCode}' AND ISNULL(export_type, 0) < 3`
+      );
+      console.log(EMP_DOCS_data, "EMP_DOCS_data");
+
+      for (const doc of EMP_DOCS_data) {
+        const existingDoc = check_data[0].find(
+          (existing) => existing.Seq_No === doc.misspunch_inout
+        );
+        console.log(existingDoc, "existingDoc");
+
+        if (existingDoc) {
+          await sequelize.query(
+            `
+            UPDATE EMP_DOCS
+            SET
+              DOC_NAME = :docName,
+              DOC_PATH = :docPath,
+              columndoc_type = :docType
+            WHERE
+              EMP_CODE = :empCode
+              And columndoc_type = :docType
+              AND Seq_No = :Seq_No
+          `,
+            {
+              replacements: {
+                docName: doc.DOC_NAME,
+                docPath: doc.DOC_PATH,
+                docType: doc.columndoc_type,
+                empCode: empCode,
+                Seq_No: doc.misspunch_inout,
+              },
+            }
+          );
+        } else {
+          await sequelize.query(
+            `
+            INSERT INTO EMP_DOCS
+            (EMP_CODE, DOC_NAME, DOC_PATH, columndoc_type, Seq_No)
+            VALUES
+            (:empCode, :docName, :docPath, :docType, :Seq_No)
+          `,
+            {
+              replacements: {
+                empCode: empCode,
+                docName: doc.DOC_NAME,
+                docPath: doc.DOC_PATH,
+                docType: doc.columndoc_type,
+                Seq_No: doc.misspunch_inout,
+              },
+            }
+          );
+        }
+      }
+    } else if (mobDocAppr === 1) {
+      if (Array.isArray(EMP_DOCS_data) && EMP_DOCS_data.length > 0) {
+        let empLocation =
+          req.query.Loc_Code ||
+          req.query.locCode ||
+          req.body.Loc_Code ||
+          req.body.locCode ||
+          req.headers.loc_code ||
+          req.headers.branch ||
+          null;
+        if (!empLocation) {
+          const [empLocData] = await sequelize.query(
+            `SELECT TOP 1 LOCATION FROM EMPLOYEEMASTER WHERE EMPCODE = :empCode`,
+            { replacements: { empCode } }
+          );
+          if (empLocData && empLocData.length > 0) {
+            empLocation = empLocData[0].LOCATION;
+          }
+        }
+
+        // Fetch Approval Matrix for EMP_DOC_CHANGE
+        const [matrixData] = await sequelize.query(
+          `SELECT TOP 1
+            approver1_A, approver1_B,
+            approver2_A, approver2_B,
+            approver3_A, approver3_B
+           FROM Approval_Matrix
+           WHERE EMPCODE = :empCode
+             AND module_code = 'EMP_DOC_CHANGE'`,
+          { replacements: { empCode } }
+        );
+        const apprMatrix = matrixData && matrixData.length > 0 ? matrixData[0] : null;
+        const appr1Code = apprMatrix ? (apprMatrix.approver1_A || apprMatrix.approver1_B || null) : null;
+        const appr2Code = apprMatrix ? (apprMatrix.approver2_A || apprMatrix.approver2_B || null) : null;
+        const appr3Code = apprMatrix ? (apprMatrix.approver3_A || apprMatrix.approver3_B || null) : null;
+
+        for (const doc of EMP_DOCS_data) {
+          const docTypeToSave = doc.doc_type || doc.columndoc_type;
+
+          // 1. Purane active documents ka Export_Type = 33 karna
+          await sequelize.query(
+            `
+            UPDATE EMP_DOC_APPROVER
+            SET Export_Type = 33
+            WHERE Emp_Code = :empCode
+              AND Doc_Type = :docType
+              AND (Export_Type = 1 OR Export_Type IS NULL)
+          `,
+            {
+              replacements: {
+                empCode: empCode,
+                docType: docTypeToSave,
+              },
+            }
+          );
+
+          // 2. Latest uploaded document ko Export_Type = 1 ke sath insert karna
+          await sequelize.query(
+            `
+            INSERT INTO EMP_DOC_APPROVER
+            (Emp_Code, Created_By, Doc_Type, Doc_Name, Doc_Path, Appr_1_Code, Appr_1_Stat, Appr_2_Code, Appr_2_Stat, Appr_3_Code, Appr_3_Stat, Fin_Appr, Export_Type, Loc_Code, CREATED_AT)
+            VALUES
+            (:empCode, :createdBy, :docType, :docName, :docPath, :appr1Code, NULL, :appr2Code, NULL, :appr3Code, NULL, NULL, 1, :locCode, GETDATE())
+          `,
+            {
+              replacements: {
+                empCode: empCode,
+                createdBy: req.body.Created_By || req.body.Created_by || empCode,
+                docType: docTypeToSave,
+                docName: doc.DOC_NAME,
+                docPath: doc.DOC_PATH,
+                appr1Code: appr1Code,
+                appr2Code: appr2Code,
+                appr3Code: appr3Code,
+                locCode: empLocation,
+              },
+            }
+          );
+        }
+      }
+    }
+
+    const passportExpiryDateISO = toISOFormat(passportExpiryDate);
+    const dobISO = toISOFormat(dob);
+    const domISO = toISOFormat(dom);
+    const pJoiningDateISO = toISOFormat(pJoiningDate);
+    const preEndDateISO = toISOFormat(preEndDate);
+    const dLicenseIssueDateISO = toISOFormat(dLicenseIssueDate);
+
+    let faceEmbeddingToStore = '';
+    if (faceEmbedding && faceEmbedding.trim() !== '') {
+      try {
+        const parsed = JSON.parse(faceEmbedding);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Store the validated JSON string as-is
+          faceEmbeddingToStore = faceEmbedding;
+        } else {
+          console.warn('faceEmbedding was not a non-empty array, skipping update');
+        }
+      } catch (parseErr) {
+        console.error('Invalid faceEmbedding JSON received:', parseErr.message);
+        // faceEmbeddingToStore stays '' — don't overwrite existing enrollment with garbage
+      }
+    }
+
+
+    const updateQuery = `
+      UPDATE EMPLOYEEMASTER SET
+        PERMANENTADDRESS1 = ?, PERMANENTADDRESS2 = ?, PCITY = ?, PPINCODE = ?, PSTATE = ?,
+        CURRENTADDRESS1 = ?, CURRENTADDRESS2 = ?, CCITY = ?, CPINCODE = ?, CSTATE = ?,
+        MOBILENO = ?, EMERGENCYNAME = ?, EMERGENCYNO = ?, PANNO = ?, PASSPORTNO = ?,
+        PASSEXPIRYDATE = ?, BLOODGROUP = ?, DOB = ?, GENDER = ?, MARITALSTATUS = ?,
+        DOM = ?, SKILLS = ?, BASICQUALIFICATION = ?, PROFESSIONALQUALIFICATION = ?,
+        FATHERNAME = ?, FATHEROCCUPATION = ?, MOTHERNAME = ?, SPOUSENAME = ?, SPOUSEGENDER = ?,
+        SIBLINGNAME = ?, SIBLINGCONTACTNO = ?, PREVIOUSCOMPANYNAME = ?, PRECOMPCITY = ?,
+        PRECOMPCONTACTNO = ?, PREJOININGDATE = ?, PREENDDATE = ?, PREDESIGNATION = ?,
+        CORPORATEMAILID = ?, DRIVINGLIC_ISSUEDATE = ?, DRIVINGLIC_ISSUEPALACE = ?, EMPHEIGHT = ?,
+        EMPWEIGHT = ?, ALTERNET_MAIL = ?, CHILDREN_DETAIL = ?, LANGUAGE_DETAIL = ?,
+        ADHARNO = ?, pfnumber = ?, esinumber = ?, landline_no = ?,
+        Father_Mob = ?, Mother_Mob = ?, Spouse_Mob = ?, RELCODE = ?, driving_licence = ?,LIN_NO = ?,UID_NO = ? ${faceEmbeddingToStore ? ', FACE_EMBEDDING = ?' : ''}
+      WHERE empCode = ?
+    `;
+
+    const values = [
+      pAddress1,
+      pAddress2,
+      pCity,
+      pPinCode,
+      pState,
+      cAddress1,
+      cAddress2,
+      cCity,
+      cPincode,
+      cState,
+      mobileNo,
+      emergencyName,
+      emergencyNumber,
+      panNo,
+      passportNo,
+      passportExpiryDateISO,   // ✅ converted
+      bloodGroup,
+      dobISO,                  // ✅ converted
+      gender,
+      maritialStatus,
+      domISO,                  // ✅ converted
+      skills,
+      basicQualification,
+      professionalQualification,
+      fatherName,
+      fatherOccupation,
+      motherName,
+      spouseName,
+      spouseGender,
+      siblingName,
+      siblingContactNumber,
+      previousCompanyName,
+      pCompanyCity,
+      pCompanyContactNumber,
+      pJoiningDateISO,         // ✅ converted
+      preEndDateISO,           // ✅ converted
+      pDesignation,
+      coporateMailId,
+      dLicenseIssueDateISO,    // ✅ converted
+      dLicenseIssuePlace,
+      empHeight,
+      empWeight,
+      alternateMailId,
+      childrenDetails,
+      languageDetails,
+      adharNo,
+      pfNumber,
+      esiNumber,
+      landlineNumber,
+      fatherMobile,
+      motherMobile,
+      spouseMobile,
+      relCode,
+      driving_licence,
+      LIN_NO,
+      UID_NO = adharNo,
+    ];
+
+    if (faceEmbeddingToStore) {
+      values.push(faceEmbeddingToStore);
+    }
+    values.push(empCode);
+
+
+    const [result] = await sequelize.query(updateQuery, {
+      replacements: values,
+    });
+
+    if (result.affectedRows === 0) {
+      return res
+        .status(404)
+        .json({ Status: false, Message: "Employee not found" });
+    }
+    console.log("Profile updated successfully");
+    return res
+      .status(200)
+      .json({ Status: true, Message: "Profile updated successfully" });
+  } catch (error) {
+    console.error("Error updating employee profile:", error);
+    return res.status(500).json({ Status: false, Message: error.message });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+exports.GetApprList = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const Empcode = req.query.Empcode;
+    const module = req.query.module;
+    const isPayroll = req.query.isPayroll;
+
+    let moduleCode = module; // default
+
+    if (isPayroll && isPayroll == 1) {
+      const moduleCodeQuery = `
+          SELECT attendace_keyword, mp_keyword, leave_keyword
+          FROM COMP_KEYDATA
+        `;
+      const [keyData] = await sequelize.query(moduleCodeQuery);
+      const keyRow = keyData[0];
+
+      if (keyRow) {
+        if (module.toLowerCase() === "attdence") {
+          moduleCode = keyRow.attendace_keyword;
+        } else if (module.toLowerCase() === "misspunch") {
+          moduleCode = keyRow.mp_keyword;
+        } else if (module.toLowerCase() === "leave") {
+          moduleCode = keyRow.leave_keyword;
+        }
+      }
+    }
+    const resultQuery = `
+        SELECT
+          approver1_A, approver1_B,
+          approver2_A, approver2_B,
+          approver3_A, approver3_B
+        FROM Approval_Matrix
+        WHERE EMPCODE = '${Empcode}'
+          AND module_code = '${moduleCode}'`;
+
+    const result = await sequelize.query(resultQuery);
+    const row = result[0][0]; // single row expected
+
+    if (!row) {
+      return res.status(200).send({
+        Status: true,
+        Message: "No approver data found",
+        Query: resultQuery,
+        Result: [],
+      });
+    }
+
+    // Fetch names for non-null approver codes
+    const approverCodes = [];
+    if (row.approver1_A) approverCodes.push(row.approver1_A);
+    if (row.approver2_A) approverCodes.push(row.approver2_A);
+    if (row.approver3_A) approverCodes.push(row.approver3_A);
+    if (row.approver1_B) approverCodes.push(row.approver1_B);
+    if (row.approver2_B) approverCodes.push(row.approver2_B);
+    if (row.approver3_B) approverCodes.push(row.approver3_B);
+
+    let nameMap = {};
+    if (approverCodes.length > 0) {
+      const empQuery = `
+          SELECT EmpCode, EMPFIRSTNAME
+          FROM EMPLOYEEMASTER
+          WHERE EmpCode IN (${approverCodes
+          .map((code) => `'${code}'`)
+          .join(",")})`;
+
+      const empResult = await sequelize.query(empQuery);
+      empResult[0].forEach((emp) => {
+        nameMap[emp.EmpCode] = emp.EMPFIRSTNAME;
+      });
+    }
+
+    const formatApprover = (code, nameMap) => {
+      if (!code) return null;
+      const name = nameMap[code];
+      return name ? `${name} - ${code}` : code;
+    };
+
+
+    // Replace approver_A codes with names (if found)
+    // row.approver1_A = row.approver1_A
+    //   ? nameMap[row.approver1_A] || row.approver1_A
+    //   : null;
+    // row.approver2_A = row.approver2_A
+    //   ? nameMap[row.approver2_A] || row.approver2_A
+    //   : null;
+    // row.approver3_A = row.approver3_A
+    //   ? nameMap[row.approver3_A] || row.approver3_A
+    //   : null;
+    // row.approver1_B = row.approver1_B
+    //   ? nameMap[row.approver1_B] || row.approver1_B
+    //   : null;
+    // row.approver2_B = row.approver2_B
+    //   ? nameMap[row.approver2_B] || row.approver2_B
+    //   : null;
+    // row.approver3_B = row.approver3_B
+    //   ? nameMap[row.approver3_B] || row.approver3_B
+    //   : null;
+
+    row.approver1_A = formatApprover(row.approver1_A, nameMap);
+    row.approver2_A = formatApprover(row.approver2_A, nameMap);
+    row.approver3_A = formatApprover(row.approver3_A, nameMap);
+
+    row.approver1_B = formatApprover(row.approver1_B, nameMap);
+    row.approver2_B = formatApprover(row.approver2_B, nameMap);
+    row.approver3_B = formatApprover(row.approver3_B, nameMap);
+
+
+    // Final response
+    res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Query: resultQuery,
+      Result: [row], // structure same
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).send({
+      Status: false,
+      Message: "Error occurred while fetching data",
+      Query: "",
+      Result: null,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+
+
+exports.DocApproverView = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const Appr_Code = req.body.Appr_Code;
+    const DateFrom = req.body.DateFrom;
+    const DateTo = req.body.DateTo;
+    const loc_code = req.body.loc_code || req.body.Loc_Code || req.body.branch;
+
+    if (!Appr_Code) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Appr_Code is mandatory",
+        Result: null,
+      });
+    }
+
+    let dateCondition = "";
+    if (DateFrom && DateTo) {
+      dateCondition = ` AND (
+        CAST(EDA.CREATED_AT AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_1_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_2_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_3_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+      ) `;
+    }
+
+    let locCondition = "";
+    if (loc_code && loc_code !== "null" && loc_code !== "undefined" && loc_code !== "ALL") {
+      locCondition = ` AND (
+        CAST(EDA.Loc_Code AS VARCHAR) = :loc_code
+        OR EDA.Loc_Code IN (SELECT CAST(misc_code AS VARCHAR) FROM misc_mst WHERE misc_type = 85 AND misc_hod = :loc_code)
+      ) `;
+    }
+
+    const query = `
+      SELECT * FROM (
+        SELECT
+          EDA.UTD,
+          EDA.Emp_Code,
+          EDA.Created_By,
+          EDA.Doc_Type,
+          EDA.Doc_Name,
+          EDA.Doc_Path,
+          EDA.Loc_Code,
+          EDA.CREATED_AT,
+          EDA.Appr_1_Code,
+          EDA.Appr_1_Stat,
+          EDA.Appr_1_Rem,
+          EDA.Appr_1_Date,
+          EDA.Appr_2_Code,
+          EDA.Appr_2_Stat,
+          EDA.Appr_2_Rem,
+          EDA.Appr_2_Date,
+          EDA.Appr_3_Code,
+          EDA.Appr_3_Stat,
+          EDA.Appr_3_Rem,
+          EDA.Appr_3_Date,
+          EDA.Fin_Appr,
+          EDA.Export_Type,
+          (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Emp_Name,
+          (SELECT EMPLOYEEDESIGNATION FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Designation,
+          (SELECT TOP 1 MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = EDA.Loc_Code) AS Location_Name,
+          (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Created_By AND Export_Type < 3) AS Created_By_Name,
+          CASE
+            WHEN EDA.Appr_1_Code = :Appr_Code OR AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code THEN 1
+            WHEN EDA.Appr_2_Code = :Appr_Code OR AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code THEN 2
+            WHEN EDA.Appr_3_Code = :Appr_Code OR AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code THEN 3
+            ELSE 0
+          END AS Current_Appr_Level,
+          CASE
+            WHEN EDA.Appr_1_Code = :Appr_Code OR AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code THEN EDA.Appr_1_Stat
+            WHEN EDA.Appr_2_Code = :Appr_Code OR AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code THEN EDA.Appr_2_Stat
+            WHEN EDA.Appr_3_Code = :Appr_Code OR AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code THEN EDA.Appr_3_Stat
+            ELSE NULL
+          END AS status_khud_ka,
+          CASE
+            WHEN EDA.Fin_Appr IS NOT NULL THEN 0
+            WHEN ISNULL(EDA.Export_Type, 1) != 1 THEN 0
+            WHEN (AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code) AND EDA.Appr_1_Stat IS NULL THEN 1
+            WHEN (AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code) AND EDA.Appr_1_Stat IS NOT NULL AND EDA.Appr_2_Stat IS NULL THEN 1
+            WHEN (AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code) AND EDA.Appr_2_Stat IS NOT NULL AND EDA.Appr_3_Stat IS NULL THEN 1
+            ELSE 0
+          END AS is_pending_for_me,
+          CASE
+            WHEN EDA.Fin_Appr = 1 THEN 'APPROVED'
+            WHEN EDA.Fin_Appr = 0 THEN 'REJECTED'
+            ELSE 'PENDING'
+          END AS Overall_Status,
+          CASE
+            WHEN EDA.Appr_1_Stat IS NOT NULL OR EDA.Appr_1_Code IS NOT NULL THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_1_Code, AM.approver1_A) AND Export_Type < 3)
+            WHEN EDA.Fin_Appr IS NULL AND (AM.approver1_A IS NOT NULL OR AM.approver1_B IS NOT NULL) THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = AM.approver1_A AND Export_Type < 3)
+            ELSE NULL
+          END AS apr1_name,
+          CASE
+            WHEN EDA.Appr_2_Stat IS NOT NULL OR EDA.Appr_2_Code IS NOT NULL THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_2_Code, AM.approver2_A) AND Export_Type < 3)
+            WHEN EDA.Fin_Appr IS NULL AND (AM.approver2_A IS NOT NULL OR AM.approver2_B IS NOT NULL) THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = AM.approver2_A AND Export_Type < 3)
+            ELSE NULL
+          END AS apr2_name,
+          CASE
+            WHEN EDA.Appr_3_Stat IS NOT NULL OR EDA.Appr_3_Code IS NOT NULL THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_3_Code, AM.approver3_A) AND Export_Type < 3)
+            WHEN EDA.Fin_Appr IS NULL AND (AM.approver3_A IS NOT NULL OR AM.approver3_B IS NOT NULL) THEN (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = AM.approver3_A AND Export_Type < 3)
+            ELSE NULL
+          END AS apr3_name
+        FROM EMP_DOC_APPROVER EDA
+        LEFT JOIN Approval_Matrix AM ON AM.EMPCODE = EDA.Emp_Code AND AM.module_code = 'EMP_DOC_CHANGE'
+        WHERE (ISNULL(EDA.Export_Type, 1) < 3 OR EDA.Export_Type = 33)
+          AND (
+            (AM.approver1_A = :Appr_Code OR AM.approver1_B = :Appr_Code OR EDA.Appr_1_Code = :Appr_Code)
+            OR
+            (
+              (AM.approver2_A = :Appr_Code OR AM.approver2_B = :Appr_Code OR EDA.Appr_2_Code = :Appr_Code)
+              AND (
+                (EDA.Fin_Appr IS NULL AND (EDA.Appr_1_Stat IS NOT NULL OR (AM.approver1_A IS NULL AND AM.approver1_B IS NULL)))
+                OR
+                (EDA.Appr_2_Stat IS NOT NULL OR EDA.Appr_2_Code = :Appr_Code)
+              )
+            )
+            OR
+            (
+              (AM.approver3_A = :Appr_Code OR AM.approver3_B = :Appr_Code OR EDA.Appr_3_Code = :Appr_Code)
+              AND (
+                (EDA.Fin_Appr IS NULL AND (EDA.Appr_2_Stat IS NOT NULL OR (AM.approver2_A IS NULL AND AM.approver2_B IS NULL)))
+                OR
+                (EDA.Appr_3_Stat IS NOT NULL OR EDA.Appr_3_Code = :Appr_Code)
+              )
+            )
+          )
+          ${dateCondition}
+          ${locCondition}
+      ) AS T
+      ORDER BY T.UTD DESC
+    `;
+
+    const replacements = { Appr_Code, DateFrom, DateTo };
+    if (loc_code && loc_code !== "null" && loc_code !== "undefined" && loc_code !== "ALL") {
+      replacements.loc_code = String(loc_code);
+    }
+
+    const result = await sequelize.query(query, {
+      replacements,
+      type: sequelize.QueryTypes.SELECT,
+    });
+
+    res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Result: result,
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).send({
+      Status: false,
+      Message: "Error occurred while fetching document approval data",
+      Result: null,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+exports.DocApproveBy2 = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const mainData = req.body.tran_id || req.body.UTD || req.body.mainData;
+    const Appr_Code = req.body.Appr_Code;
+    const Remark = req.body.Remark ? req.body.Remark : "";
+
+    if (!Appr_Code) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Appr_Code is mandatory",
+      });
+    }
+
+    if (!mainData || (Array.isArray(mainData) && mainData.length === 0)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Please select the document entry to approve",
+      });
+    }
+
+    const dataList = Array.isArray(mainData) ? mainData : [mainData];
+
+    await processDocApproval(
+      req.headers.compcode,
+      dataList,
+      sequelize,
+      Appr_Code,
+      Remark
+    );
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Document Approved Successfully",
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).send({
+      Status: false,
+      Message: e.message || "Internal Server Error",
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+exports.DocRejectBy2 = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const mainData = req.body.tran_id || req.body.UTD || req.body.mainData;
+    const Appr_Code = req.body.Appr_Code;
+    const Remark = req.body.Remark ? req.body.Remark : "";
+
+    if (!Appr_Code) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Appr_Code is mandatory",
+      });
+    }
+
+    if (!mainData || (Array.isArray(mainData) && mainData.length === 0)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Please select the document entry to reject",
+      });
+    }
+
+    const dataList = Array.isArray(mainData) ? mainData : [mainData];
+
+    await processDocRejection(
+      req.headers.compcode,
+      dataList,
+      sequelize,
+      Appr_Code,
+      Remark
+    );
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Document Request Rejected Successfully",
+    });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).send({
+      Status: false,
+      Message: e.message || "Internal Server Error",
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+function getSeqNoFromDocType(docType) {
+  const map = {
+    profileimage: 1,
+    adhar: 2,
+    pan: 3,
+    salaryslip: 4,
+    otherdocument: 5,
+    faceimage: 6,
+  };
+  return map[(docType || "").toLowerCase()] || 0;
+}
+
+async function syncDocToEmpDocs(sequelize, docRecord, transaction) {
+  const seqNo = getSeqNoFromDocType(docRecord.Doc_Type);
+  const empCode = docRecord.Emp_Code;
+
+  const [existingDocs] = await sequelize.query(
+    `SELECT * FROM EMP_DOCS WHERE EMP_CODE = :empCode AND columndoc_type = 'EMPLOYEE' AND Seq_No = :seqNo AND ISNULL(Export_Type, 0) < 3`,
+    {
+      replacements: { empCode, seqNo },
+      transaction,
+      type: sequelize.QueryTypes.SELECT,
+    }
+  );
+
+  if (existingDocs) {
+    await sequelize.query(
+      `UPDATE EMP_DOCS
+       SET
+         DOC_NAME = :docName,
+         DOC_PATH = :docPath,
+         Created_Date = GETDATE()
+       WHERE EMP_CODE = :empCode
+         AND columndoc_type = 'EMPLOYEE'
+         AND Seq_No = :seqNo`,
+      {
+        replacements: {
+          docName: docRecord.Doc_Name,
+          docPath: docRecord.Doc_Path,
+          empCode,
+          seqNo,
+        },
+        transaction,
+      }
+    );
+  } else {
+    await sequelize.query(
+      `INSERT INTO EMP_DOCS
+       (EMP_CODE, DOC_NAME, DOC_PATH, columndoc_type, Seq_No, Created_Date)
+       VALUES
+       (:empCode, :docName, :docPath, 'EMPLOYEE', :seqNo, GETDATE())`,
+      {
+        replacements: {
+          empCode,
+          docName: docRecord.Doc_Name,
+          docPath: docRecord.Doc_Path,
+          seqNo,
+        },
+        transaction,
+      }
+    );
+  }
+}
+
+async function processDocApproval(compcodePassed, dataList, sequelize, Appr_Code, Remark) {
+  const t = await sequelize.transaction();
+  try {
+    for (const item of dataList) {
+      let utd = item?.rowData?.UTD || item?.UTD || item?.tran_id || item?.rowData?.tran_id || item;
+      if (typeof utd === "object") {
+        utd = utd.UTD || utd.tran_id;
+      }
+
+      // 1. Fetch document record
+      const [docRows] = await sequelize.query(
+        `SELECT * FROM EMP_DOC_APPROVER WHERE UTD = :utd AND ISNULL(Export_Type, 1) < 3`,
+        { replacements: { utd }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!docRows) {
+        throw new Error(`Document record with UTD ${utd} not found or inactive`);
+      }
+      const docRecord = docRows;
+
+      if (docRecord.Fin_Appr === 1) {
+        throw new Error(`Document with UTD ${utd} is already finalized and approved`);
+      }
+      if (docRecord.Fin_Appr === 0) {
+        throw new Error(`Document with UTD ${utd} was already rejected`);
+      }
+
+      // 2. Fetch employee approval matrix for EMP_DOC_CHANGE
+      const empCode = docRecord.Emp_Code;
+      const [matrixRows] = await sequelize.query(
+        `SELECT TOP 1 * FROM Approval_Matrix WHERE EMPCODE = :empCode AND module_code = 'EMP_DOC_CHANGE'`,
+        { replacements: { empCode }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!matrixRows) {
+        throw new Error(`Approval Matrix not configured for employee ${empCode} with module 'EMP_DOC_CHANGE'`);
+      }
+      const approvers = matrixRows;
+
+      // 3. Determine current approver level
+      let ApprovalLevel = 0;
+      if (
+        [approvers.approver1_A, approvers.approver1_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 1;
+      } else if (
+        [approvers.approver2_A, approvers.approver2_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 2;
+      } else if (
+        [approvers.approver3_A, approvers.approver3_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 3;
+      }
+
+      if (ApprovalLevel === 0) {
+        throw new Error(`Approver ${Appr_Code} is not authorized to approve document for employee ${empCode}`);
+      }
+
+      // 4. Sequential validity check
+      if (ApprovalLevel === 1) {
+        if (docRecord.Appr_1_Stat !== null) {
+          throw new Error(`Level 1 approval already processed for UTD ${utd}`);
+        }
+      } else if (ApprovalLevel === 2) {
+        if (docRecord.Appr_1_Stat === null && (approvers.approver1_A || approvers.approver1_B)) {
+          throw new Error(`Level 2 cannot approve before Level 1 has processed for UTD ${utd}`);
+        }
+        if (docRecord.Appr_2_Stat !== null) {
+          throw new Error(`Level 2 approval already processed for UTD ${utd}`);
+        }
+      } else if (ApprovalLevel === 3) {
+        if (docRecord.Appr_2_Stat === null && (approvers.approver2_A || approvers.approver2_B)) {
+          throw new Error(`Level 3 cannot approve before Level 2 has processed for UTD ${utd}`);
+        }
+        if (docRecord.Appr_3_Stat !== null) {
+          throw new Error(`Level 3 approval already processed for UTD ${utd}`);
+        }
+      }
+
+      // 5. Dynamic highest configured level calculation
+      let maxApprovalLevel = 1;
+      if (approvers.approver3_A || approvers.approver3_B) {
+        maxApprovalLevel = 3;
+      } else if (approvers.approver2_A || approvers.approver2_B) {
+        maxApprovalLevel = 2;
+      } else if (approvers.approver1_A || approvers.approver1_B) {
+        maxApprovalLevel = 1;
+      }
+
+      const isFinalApproval = (ApprovalLevel === maxApprovalLevel);
+
+      // 6. Update EMP_DOC_APPROVER
+      let updateQuery = "";
+      if (ApprovalLevel === 1) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_1_Code = :Appr_Code,
+            Appr_1_Stat = 1,
+            Appr_1_Rem = :Remark,
+            Appr_1_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 2) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_2_Code = :Appr_Code,
+            Appr_2_Stat = 1,
+            Appr_2_Rem = :Remark,
+            Appr_2_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 3) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_3_Code = :Appr_Code,
+            Appr_3_Stat = 1,
+            Appr_3_Rem = :Remark,
+            Appr_3_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      }
+
+      await sequelize.query(updateQuery, {
+        replacements: {
+          Appr_Code,
+          Remark,
+          Fin_Appr: isFinalApproval ? 1 : null,
+          utd,
+        },
+        transaction: t,
+      });
+
+      // 7. If final approval reached, synchronize document to EMP_DOCS
+      if (isFinalApproval) {
+        await syncDocToEmpDocs(sequelize, docRecord, t);
+      }
+    }
+
+    await t.commit();
+  } catch (e) {
+    console.error(e);
+    await t.rollback();
+    throw e;
+  }
+}
+
+async function processDocRejection(compcodePassed, dataList, sequelize, Appr_Code, Remark) {
+  const t = await sequelize.transaction();
+  try {
+    for (const item of dataList) {
+      let utd = item?.rowData?.UTD || item?.UTD || item?.tran_id || item?.rowData?.tran_id || item;
+      if (typeof utd === "object") {
+        utd = utd.UTD || utd.tran_id;
+      }
+
+      const [docRows] = await sequelize.query(
+        `SELECT * FROM EMP_DOC_APPROVER WHERE UTD = :utd AND ISNULL(Export_Type, 1) < 3`,
+        { replacements: { utd }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!docRows) {
+        throw new Error(`Document record with UTD ${utd} not found or inactive`);
+      }
+      const docRecord = docRows;
+
+      if (docRecord.Fin_Appr !== null) {
+        throw new Error(`Document with UTD ${utd} is already processed (Fin_Appr: ${docRecord.Fin_Appr})`);
+      }
+
+      const empCode = docRecord.Emp_Code;
+      const [matrixRows] = await sequelize.query(
+        `SELECT TOP 1 * FROM Approval_Matrix WHERE EMPCODE = :empCode AND module_code = 'EMP_DOC_CHANGE'`,
+        { replacements: { empCode }, transaction: t, type: sequelize.QueryTypes.SELECT }
+      );
+
+      if (!matrixRows) {
+        throw new Error(`Approval Matrix not configured for employee ${empCode} with module 'EMP_DOC_CHANGE'`);
+      }
+      const approvers = matrixRows;
+
+      let ApprovalLevel = 0;
+      if (
+        [approvers.approver1_A, approvers.approver1_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 1;
+      } else if (
+        [approvers.approver2_A, approvers.approver2_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 2;
+      } else if (
+        [approvers.approver3_A, approvers.approver3_B]
+          .filter(Boolean)
+          .map((a) => a.toLowerCase())
+          .includes(Appr_Code.toLowerCase())
+      ) {
+        ApprovalLevel = 3;
+      }
+
+      if (ApprovalLevel === 0) {
+        throw new Error(`Approver ${Appr_Code} is not authorized to reject document for employee ${empCode}`);
+      }
+
+      if (ApprovalLevel === 2) {
+        if (docRecord.Appr_1_Stat === null && (approvers.approver1_A || approvers.approver1_B)) {
+          throw new Error(`Level 2 cannot reject before Level 1 has processed for UTD ${utd}`);
+        }
+      } else if (ApprovalLevel === 3) {
+        if (docRecord.Appr_2_Stat === null && (approvers.approver2_A || approvers.approver2_B)) {
+          throw new Error(`Level 3 cannot reject before Level 2 has processed for UTD ${utd}`);
+        }
+      }
+
+      // Dynamic highest configured level calculation
+      let maxApprovalLevel = 1;
+      if (approvers.approver3_A || approvers.approver3_B) {
+        maxApprovalLevel = 3;
+      } else if (approvers.approver2_A || approvers.approver2_B) {
+        maxApprovalLevel = 2;
+      } else if (approvers.approver1_A || approvers.approver1_B) {
+        maxApprovalLevel = 1;
+      }
+
+      const isFinalApproval = (ApprovalLevel === maxApprovalLevel);
+
+      let updateQuery = "";
+      if (ApprovalLevel === 1) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_1_Code = :Appr_Code,
+            Appr_1_Stat = 0,
+            Appr_1_Rem = :Remark,
+            Appr_1_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 2) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_2_Code = :Appr_Code,
+            Appr_2_Stat = 0,
+            Appr_2_Rem = :Remark,
+            Appr_2_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      } else if (ApprovalLevel === 3) {
+        updateQuery = `
+          UPDATE EMP_DOC_APPROVER
+          SET
+            Appr_3_Code = :Appr_Code,
+            Appr_3_Stat = 0,
+            Appr_3_Rem = :Remark,
+            Appr_3_Date = GETDATE(),
+            Fin_Appr = :Fin_Appr
+          WHERE UTD = :utd
+        `;
+      }
+
+      await sequelize.query(updateQuery, {
+        replacements: {
+          Appr_Code,
+          Remark,
+          Fin_Appr: isFinalApproval ? 0 : null,
+          utd
+        },
+        transaction: t,
+      });
+    }
+
+    await t.commit();
+  } catch (e) {
+    console.error(e);
+    await t.rollback();
+    throw e;
+  }
+}
+
+exports.approvalmatrixfindOne = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const empcode = req.body.empcode;
+    const data =
+      await sequelize.query(`select top 1 (select top 1 concat(godw_code , ' - ',godw_name) from godown_mst where godw_code = location ) as Location,CORPORATEMAILID,MOBILE_NO,EMPLOYEEDESIGNATION ,concat(isnull(Title,'' ) , ' ' ,EmpFirstName , ' ' + EmpLastName) AS EMPNAME
+    ,(select top 1 emp_dms_code from user_tbl where empcode= '${empcode}' and export_type < 3 and module_code = 10) as emp_dms_code
+    ,(select top 1 Multi_Loc from user_tbl where empcode= '${empcode}' and export_type < 3 and module_code = 10) as Multi_Loc
+      from EMPLOYEEMASTER where EMPCODE='${empcode}' AND LASTWOR_DATE IS NULL`);
+    const approval_data = await sequelize.query(
+      `select * from approval_matrix where empcode='${empcode}' `
+    );
+    // console.log({ data: data[0], approval_data: approval_data[0] });
+    res.status(200).send({ data: data[0][0], approval_data: approval_data[0] });
+  } catch (e) {
+    console.log(e);
+    return res
+      .status(500)
+      .send({ success: "false", message: "Internal Server Error" });
+  } finally {
+    await sequelize.close();
+  }
+};
+
+exports.DocApprovalReport = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+  try {
+    const DateFrom = req.query.DateFrom || req.body.DateFrom;
+    const DateTo = req.query.DateTo || req.body.DateTo;
+    const branch = req.query.branch || req.body.branch || req.query.loc_code || req.body.loc_code;
+    const status = req.query.status !== undefined ? req.query.status : req.body.status;
+    const empcode = req.query.empcode || req.body.empcode;
+    const doc_type = req.query.doc_type || req.body.doc_type;
+
+    let dateCondition = "";
+    if (DateFrom && DateTo) {
+      dateCondition = ` AND (
+        CAST(EDA.CREATED_AT AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_1_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_2_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+        OR CAST(EDA.Appr_3_Date AS DATE) BETWEEN :DateFrom AND :DateTo
+      ) `;
+    }
+
+    let branchCondition = "";
+    if (branch && branch !== "null" && branch !== "undefined" && branch !== "ALL") {
+      branchCondition = ` AND CAST(EDA.Loc_Code AS VARCHAR) = :branch `;
+    }
+
+    let statusCondition = "";
+    if (status !== undefined && status !== null && status !== "" && status !== "ALL") {
+      const numStatus = Number(status);
+      if (numStatus === 1) {
+        statusCondition = ` AND EDA.Fin_Appr = 1 `;
+      } else if (numStatus === 0) {
+        statusCondition = ` AND EDA.Fin_Appr = 0 `;
+      } else if (numStatus === 2) {
+        statusCondition = ` AND EDA.Fin_Appr IS NULL `;
+      }
+    }
+
+    let empCondition = "";
+    if (empcode && empcode !== "null" && empcode !== "undefined" && empcode !== "") {
+      empCondition = ` AND (EDA.Emp_Code = :empcode OR EDA.Created_By = :empcode) `;
+    }
+
+    let docTypeCondition = "";
+    if (doc_type && doc_type !== "null" && doc_type !== "undefined" && doc_type !== "" && doc_type !== "ALL") {
+      docTypeCondition = ` AND LOWER(EDA.Doc_Type) = LOWER(:doc_type) `;
+    }
+
+    const query = `
+      SELECT
+        EDA.UTD,
+        EDA.Emp_Code,
+        (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Emp_Name,
+        (SELECT EMPLOYEEDESIGNATION FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Emp_Code AND Export_Type < 3) AS Designation,
+        EDA.Loc_Code,
+        (SELECT TOP 1 MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = EDA.Loc_Code) AS Location_Name,
+        EDA.Doc_Type,
+        EDA.Doc_Name,
+        EDA.Doc_Path,
+        EDA.CREATED_AT,
+        EDA.Created_By,
+        (SELECT CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = EDA.Created_By AND Export_Type < 3) AS Created_By_Name,
+        EDA.Appr_1_Code,
+        (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_1_Code, AM.approver1_A) AND Export_Type < 3) AS apr1_name,
+        EDA.Appr_1_Stat,
+        EDA.Appr_1_Rem,
+        EDA.Appr_1_Date,
+        EDA.Appr_2_Code,
+        (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_2_Code, AM.approver2_A) AND Export_Type < 3) AS apr2_name,
+        EDA.Appr_2_Stat,
+        EDA.Appr_2_Rem,
+        EDA.Appr_2_Date,
+        EDA.Appr_3_Code,
+        (SELECT TOP 1 CONCAT(EMPFIRSTNAME, ' ', ISNULL(EMPLASTNAME, '')) FROM EMPLOYEEMASTER WHERE EMPCODE = ISNULL(EDA.Appr_3_Code, AM.approver3_A) AND Export_Type < 3) AS apr3_name,
+        EDA.Appr_3_Stat,
+        EDA.Appr_3_Rem,
+        EDA.Appr_3_Date,
+        EDA.Fin_Appr,
+        CASE
+          WHEN EDA.Fin_Appr = 1 THEN 'APPROVED'
+          WHEN EDA.Fin_Appr = 0 THEN 'REJECTED'
+          ELSE 'PENDING'
+        END AS Overall_Status,
+        EDA.Export_Type
+      FROM EMP_DOC_APPROVER EDA
+      LEFT JOIN Approval_Matrix AM ON AM.EMPCODE = EDA.Emp_Code AND AM.module_code = 'EMP_DOC_CHANGE'
+      WHERE (ISNULL(EDA.Export_Type, 1) < 3 OR EDA.Export_Type = 33)
+        ${dateCondition}
+        ${branchCondition}
+        ${statusCondition}
+        ${empCondition}
+        ${docTypeCondition}
+      ORDER BY EDA.UTD DESC
+    `;
+
+    const replacements = {};
+    if (DateFrom && DateTo) {
+      replacements.DateFrom = DateFrom;
+      replacements.DateTo = DateTo;
+    }
+    if (branch && branch !== "null" && branch !== "undefined" && branch !== "ALL") {
+      replacements.branch = String(branch);
+    }
+    if (empcode && empcode !== "null" && empcode !== "undefined" && empcode !== "") {
+      replacements.empcode = String(empcode);
+    }
+    if (doc_type && doc_type !== "null" && doc_type !== "undefined" && doc_type !== "" && doc_type !== "ALL") {
+      replacements.doc_type = String(doc_type);
+    }
+
+    const result = await sequelize.query(query, {
+      replacements,
+      type: sequelize.QueryTypes.SELECT,
+    });
+
+    res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Result: result,
+    });
+  } catch (e) {
+    console.error("DocApprovalReport error:", e);
+    res.status(500).send({
+      Status: false,
+      Message: "Error fetching document approval report",
+      Error: e.message,
+    });
+  } finally {
+    await sequelize.close();
+  }
+};
+
+exports.downloadItemSample = async (req, res) => {
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("ITEM_SAMPLE");
+
+    // Freeze header row and ensure grid lines are visible
+    ws.views = [{ state: "frozen", ySplit: 1, showGridLines: true }];
+
+    // Columns with headers and proper column widths
+    ws.columns = [
+      { header: "Part No", key: "ITEM_NO", width: 22 },
+      { header: "Part Desc", key: "ITEM_NAME", width: 35 },
+      { header: "HSN Code", key: "HSN", width: 20 },
+      { header: "Group", key: "Item_Catg", width: 20 },
+      { header: "Main Group", key: "Item_Group", width: 20 },
+      { header: "Tax Rate (IGST %)", key: "GST", width: 20 },
+      { header: "Sales Ledger", key: "Sale_Ledg", width: 20 },
+      { header: "Purchase Ledger", key: "Purc_Ledg", width: 20 },
+    ];
+
+    // Header styling (dark green background, white bold text, centered, borders)
+    const headerRow = ws.getRow(1);
+    headerRow.height = 26;
+
+    headerRow.eachCell((cell) => {
+      cell.font = {
+        name: "Calibri",
+        size: 11,
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+      };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: "center",
+        wrapText: true,
+      };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF0B6A45" }, // Dark Green
+      };
+      cell.border = {
+        top: { style: "thin", color: { argb: "FFBFBFBF" } },
+        left: { style: "thin", color: { argb: "FFBFBFBF" } },
+        bottom: { style: "thin", color: { argb: "FFBFBFBF" } },
+        right: { style: "thin", color: { argb: "FFBFBFBF" } },
+      };
+    });
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="ITEM_SAMPLE.xlsx"',
+    );
+
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (error) {
+    console.error("Error downloading item sample excel:", error);
+    res.status(500).send({
+      Status: false,
+      Message: "Failed to download item sample file",
+      Error: error.message,
+    });
+  }
+};
+
+exports.importItemExcel = async function (req, res) {
+  const excelFile =
+    req.files?.["excel"]?.[0] ||
+    req.files?.["file"]?.[0] ||
+    req.file ||
+    (Array.isArray(req.files) ? req.files[0] : null);
+
+  if (!excelFile) {
+    return res.status(400).send({
+      Status: false,
+      Message: "No file uploaded. Please upload an Excel file.",
+    });
+  }
+
+  let sequelize;
+  let t;
+
+  try {
+    const workbook = xlsx.read(excelFile.buffer, {
+      type: "buffer",
+      cellDates: false,
+    });
+
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Worksheet not found in Excel file",
+      });
+    }
+
+    // =========================================================================
+    // STEP 1: READ & MATCH HEADERS
+    // =========================================================================
+    let rawHeaders = [];
+    if (sheet["!ref"]) {
+      const range = xlsx.utils.decode_range(sheet["!ref"]);
+      for (let C = range.s.c; C <= range.e.c; ++C) {
+        const cell = sheet[xlsx.utils.encode_cell({ r: range.s.r, c: C })];
+        if (cell && cell.v !== undefined && cell.v !== null) {
+          rawHeaders.push(String(cell.v).trim());
+        }
+      }
+    }
+    if (!rawHeaders.length) {
+      rawHeaders = (
+        xlsx.utils.sheet_to_json(sheet, { header: 1, range: 0 })[0] || []
+      ).map((h) => String(h || "").trim());
+    }
+
+    let partNoKey = null;
+    let partDescKey = null;
+    let hsnKey = null;
+    let mainGroupKey = null;
+    let groupKey = null;
+    let gstKey = null;
+    let saleLedgKey = null;
+    let purcLedgKey = null;
+
+    for (const h of rawHeaders) {
+      const clean = String(h || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[\s_-]+/g, " ");
+
+      if (
+        !partNoKey &&
+        (clean === "PART NO" ||
+          clean === "PART NUMBER" ||
+          clean === "PARTNO" ||
+          clean === "ITEM NO" ||
+          clean === "ITEM NUMBER" ||
+          clean === "ITEMNO" ||
+          clean === "ITEM CODE" ||
+          clean === "PART")
+      ) {
+        partNoKey = h;
+      } else if (
+        !partDescKey &&
+        (clean === "PART DESC" ||
+          clean === "PART DESCRIPTION" ||
+          clean === "ITEM NAME" ||
+          clean === "ITEM DESC" ||
+          clean === "ITEM DESCRIPTION" ||
+          clean === "DESCRIPTION" ||
+          clean === "DESC")
+      ) {
+        partDescKey = h;
+      } else if (
+        !hsnKey &&
+        (clean === "HSN CODE" ||
+          clean === "HSN" ||
+          clean === "HSNCODE" ||
+          clean === "HSN SAC" ||
+          clean === "HSN/SAC")
+      ) {
+        hsnKey = h;
+      } else if (
+        !mainGroupKey &&
+        (clean === "MAIN GROUP" ||
+          clean === "ITEM GROUP" ||
+          clean === "ITEMGROUP")
+      ) {
+        mainGroupKey = h;
+      } else if (
+        !groupKey &&
+        (clean === "GROUP" ||
+          clean === "ITEM CATG" ||
+          clean === "ITEMCATG" ||
+          clean === "CATEGORY")
+      ) {
+        groupKey = h;
+      } else if (
+        !gstKey &&
+        (clean.includes("TAX RATE") ||
+          clean.includes("IGST") ||
+          clean === "GST" ||
+          clean === "GST %" ||
+          clean === "TAX %")
+      ) {
+        gstKey = h;
+      } else if (
+        !saleLedgKey &&
+        (clean === "SALES LEDGER" ||
+          clean === "SALE LEDGER" ||
+          clean === "SALE LEDG" ||
+          clean === "SALES LEDG")
+      ) {
+        saleLedgKey = h;
+      } else if (
+        !purcLedgKey &&
+        (clean === "PURCHASE LEDGER" ||
+          clean === "PURC LEDGER" ||
+          clean === "PURC LEDG" ||
+          clean === "PURCHASE LEDG")
+      ) {
+        purcLedgKey = h;
+      }
+    }
+
+    const missingHeaders = [];
+    if (!partNoKey) missingHeaders.push("Part No");
+    if (!partDescKey) missingHeaders.push("Part Desc");
+    if (!hsnKey) missingHeaders.push("HSN Code");
+    if (!groupKey) missingHeaders.push("Group");
+    if (!mainGroupKey) missingHeaders.push("Main Group");
+    if (!gstKey) missingHeaders.push("Tax Rate (IGST %)");
+    if (!saleLedgKey) missingHeaders.push("Sales Ledger");
+    if (!purcLedgKey) missingHeaders.push("Purchase Ledger");
+
+    if (missingHeaders.length > 0) {
+      return res.status(400).send({
+        Status: false,
+        Message: `Invalid Excel format! Missing required header(s): ${missingHeaders.join(", ")}`,
+        ExpectedHeaders: [
+          "Part No",
+          "Part Desc",
+          "HSN Code",
+          "Group",
+          "Main Group",
+          "Tax Rate (IGST %)",
+          "Sales Ledger",
+          "Purchase Ledger",
+        ],
+        FoundHeaders: rawHeaders,
+      });
+    }
+
+    // =========================================================================
+    // STEP 2: EXTRACT DATA WITH ACCURATE EXCEL ROW NUMBERS
+    // =========================================================================
+    const rows = xlsx.utils.sheet_to_json(sheet, { defval: "" });
+    if (!rows.length) {
+      return res.status(400).send({
+        Status: false,
+        Message: "No data found in Excel",
+      });
+    }
+
+    const validRows = [];
+    rows.forEach((row, idx) => {
+      const itemNo = String(row[partNoKey] ?? "").trim();
+      const itemName = String(row[partDescKey] ?? "").trim();
+      const hsn = String(row[hsnKey] ?? "").trim();
+      const groupName = String(row[groupKey] ?? "").trim();
+      const mainGroupName = String(row[mainGroupKey] ?? "").trim();
+      const rawGst = String(row[gstKey] ?? "").trim();
+      const saleLedgName = String(row[saleLedgKey] ?? "").trim();
+      const purcLedgName = String(row[purcLedgKey] ?? "").trim();
+
+      // Excel row number: header is row 1, data starts from row 2
+      const excelRow = idx + 2;
+
+      if (
+        itemNo ||
+        itemName ||
+        hsn ||
+        groupName ||
+        mainGroupName ||
+        rawGst ||
+        saleLedgName ||
+        purcLedgName
+      ) {
+        validRows.push({
+          excelRow,
+          itemNo,
+          itemName,
+          hsn,
+          groupName,
+          mainGroupName,
+          rawGst,
+          saleLedgName,
+          purcLedgName,
+        });
+      }
+    });
+
+    if (!validRows.length) {
+      return res.status(400).send({
+        Status: false,
+        Message: "No valid item records found in Excel",
+      });
+    }
+
+    // =========================================================================
+    // STEP 3: DATABASE OPERATIONS & PRE-FETCH MASTERS
+    // =========================================================================
+    sequelize = await dbname(req, req.headers.compcode);
+    t = await sequelize.transaction();
+
+    // 1. Fetch column names of Item_Mst
+    const columnsInfo = await sequelize.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst'`,
+      { type: sequelize.QueryTypes.SELECT, transaction: t }
+    );
+
+    const colMap = {};
+    for (const c of columnsInfo) {
+      colMap[c.COLUMN_NAME.toUpperCase()] = c.COLUMN_NAME;
+    }
+
+    const itemCodeCol = colMap["ITEM_CODE"] || "Item_Code";
+    const itemNoCol = colMap["ITEM_NO"] || "Item_No";
+    const itemNameCol = colMap["ITEM_NAME"] || "Item_Name";
+    const hsnCol =
+      colMap["HSN"] || colMap["HSN_CODE"] || colMap["HSN_NO"] || "HSN";
+    const exportTypeCol = colMap["EXPORT_TYPE"] || "Export_Type";
+    const itemCatgCol = colMap["ITEM_CATG"] || colMap["GROUP"] || "Item_Catg";
+    const itemGroupCol =
+      colMap["ITEM_GROUP"] || colMap["MAIN_GROUP"] || "Item_Group";
+    const gstCol = colMap["GST"] || colMap["TAX_RATE"] || "GST";
+    const saleLedgCol =
+      colMap["SALE_LEDG"] || colMap["SALES_LEDGER"] || "Sale_Ledg";
+    const purcLedgCol =
+      colMap["PURC_LEDG"] || colMap["PURCHASE_LEDGER"] || "Purc_Ledg";
+
+    // 2. Pre-fetch Masters into Memory Maps for high speed (O(1) lookup)
+    const miscRecords = await sequelize.query(
+      `SELECT misc_code, misc_name, misc_type 
+       FROM misc_mst WITH (NOLOCK) 
+       WHERE misc_type IN (15, 41)`,
+      { type: sequelize.QueryTypes.SELECT, transaction: t }
+    );
+
+    const groupMap = new Map(); // misc_type = 41 (Group / Category)
+    const mainGroupMap = new Map(); // misc_type = 15 (Main Group)
+
+    for (const m of miscRecords) {
+      const nameKey = String(m.misc_name || "").trim().toUpperCase();
+      if (m.misc_type === 41) {
+        groupMap.set(nameKey, m.misc_code);
+      } else if (m.misc_type === 15) {
+        mainGroupMap.set(nameKey, m.misc_code);
+      }
+    }
+
+    const ledgerRecords = await sequelize.query(
+      `SELECT ledg_code, ledg_name FROM ledg_mst WITH (NOLOCK)`,
+      { type: sequelize.QueryTypes.SELECT, transaction: t }
+    );
+
+    const ledgMap = new Map();
+    for (const l of ledgerRecords) {
+      const ledgKey = String(l.ledg_name || "").trim().toUpperCase();
+      ledgMap.set(ledgKey, l.ledg_code);
+    }
+
+    // 3. Auto-generate Item_Code (Max + 1)
+    const maxCodeResult = await sequelize.query(
+      `SELECT ISNULL(MAX(${itemCodeCol}), 0) AS maxCode FROM Item_Mst WITH (UPDLOCK)`,
+      { type: sequelize.QueryTypes.SELECT, transaction: t }
+    );
+    let nextItemCode = (parseInt(maxCodeResult[0]?.maxCode, 10) || 0) + 1;
+
+    // 4. Ensure Item_Mst_raw_data table and its columns exist
+    await sequelize.query(
+      `IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Item_Mst_raw_data')
+        BEGIN
+            CREATE TABLE Item_Mst_raw_data (
+                UTD INT IDENTITY(1,1) PRIMARY KEY,
+                ITEM_CODE INT NULL,
+                ITEM_NO VARCHAR(100) NULL,
+                ITEM_NAME NVARCHAR(250) NULL,
+                HSN VARCHAR(50) NULL,
+                ITEM_CATG INT NULL,
+                ITEM_GROUP INT NULL,
+                GST NUMERIC(18,2) NULL,
+                SALE_LEDG INT NULL,
+                PURC_LEDG INT NULL,
+                EXPORT_TYPE INT NULL,
+                CREATED_AT DATETIME DEFAULT GETDATE(),
+                CREATED_BY VARCHAR(100) NULL
+            )
+        END
+        ELSE
+        BEGIN
+            IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data' AND COLUMN_NAME = 'ITEM_CODE')
+                ALTER TABLE Item_Mst_raw_data ADD ITEM_CODE INT NULL;
+            IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data' AND COLUMN_NAME = 'ITEM_CATG')
+                ALTER TABLE Item_Mst_raw_data ADD ITEM_CATG INT NULL;
+            IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data' AND COLUMN_NAME = 'ITEM_GROUP')
+                ALTER TABLE Item_Mst_raw_data ADD ITEM_GROUP INT NULL;
+            IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data' AND COLUMN_NAME = 'GST')
+                ALTER TABLE Item_Mst_raw_data ADD GST NUMERIC(18,2) NULL;
+            IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data' AND COLUMN_NAME = 'SALE_LEDG')
+                ALTER TABLE Item_Mst_raw_data ADD SALE_LEDG INT NULL;
+            IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data' AND COLUMN_NAME = 'PURC_LEDG')
+                ALTER TABLE Item_Mst_raw_data ADD PURC_LEDG INT NULL;
+            IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data' AND COLUMN_NAME = 'EXPORT_TYPE')
+                ALTER TABLE Item_Mst_raw_data ADD EXPORT_TYPE INT NULL;
+        END`,
+      { transaction: t }
+    );
+
+    const rawColsResult = await sequelize.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst_raw_data'`,
+      { type: sequelize.QueryTypes.SELECT, transaction: t }
+    );
+    const rawColMap = {};
+    for (const c of rawColsResult) {
+      rawColMap[c.COLUMN_NAME.toUpperCase()] = c.COLUMN_NAME;
+    }
+
+    // 5. Fetch existing items from Item_Mst to determine UPDATE vs INSERT
+    const allItemNos = Array.from(
+      new Set(validRows.map((r) => r.itemNo).filter(Boolean))
+    );
+
+    const existingItemsMap = new Map();
+    if (allItemNos.length > 0) {
+      for (let c = 0; c < allItemNos.length; c += 1000) {
+        const chunk = allItemNos.slice(c, c + 1000);
+        const existingRecords = await sequelize.query(
+          `SELECT ${itemCodeCol} AS itemCode, ${itemNoCol} AS itemNo
+            FROM Item_Mst WITH (NOLOCK)
+            WHERE ${itemNoCol} IN (:chunk)`,
+          {
+            replacements: { chunk },
+            type: sequelize.QueryTypes.SELECT,
+            transaction: t,
+          }
+        );
+        for (const rec of existingRecords) {
+          if (rec.itemNo) {
+            existingItemsMap.set(
+              String(rec.itemNo).trim().toUpperCase(),
+              rec.itemCode
+            );
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // STEP 4: ROW PROCESSING WITH OPTION B (PARTIAL IMPORT)
+    // =========================================================================
+    let insertedCount = 0;
+    let updatedCount = 0;
+    const correctDataList = [];
+    const erroredDataList = [];
+
+    for (let i = 0; i < validRows.length; i++) {
+      const item = validRows[i];
+      const reasons = [];
+
+      // A. Part No Validation
+      if (!item.itemNo) {
+        reasons.push("Item No / Part No is required.");
+      }
+
+      // B. Tax Rate (GST) Validation
+      let parsedGst = null;
+      if (item.rawGst !== "") {
+        if (item.rawGst.includes("%")) {
+          reasons.push(
+            "Tax Rate must be numeric only without '%' symbol (e.g. enter 18 instead of 18%)."
+          );
+        } else {
+          const num = parseFloat(item.rawGst);
+          if (isNaN(num)) {
+            reasons.push("Tax Rate must be a valid numeric value.");
+          } else {
+            parsedGst = num;
+          }
+        }
+      }
+
+      // C. Group Lookup (misc_type = 41)
+      let groupCode = null;
+      if (item.groupName) {
+        groupCode = groupMap.get(item.groupName.toUpperCase());
+        if (!groupCode) {
+          reasons.push(
+            `Invalid Group: '${item.groupName}' not found in Master (misc_type 41).`
+          );
+        }
+      }
+
+      // D. Main Group Lookup (misc_type = 15)
+      let mainGroupCode = null;
+      if (item.mainGroupName) {
+        mainGroupCode = mainGroupMap.get(item.mainGroupName.toUpperCase());
+        if (!mainGroupCode) {
+          reasons.push(
+            `Invalid Main Group: '${item.mainGroupName}' not found in Master (misc_type 15).`
+          );
+        }
+      }
+
+      // E. Sales Ledger Lookup (ledg_mst)
+      let saleLedgCode = null;
+      if (item.saleLedgName) {
+        saleLedgCode = ledgMap.get(item.saleLedgName.toUpperCase());
+        if (!saleLedgCode) {
+          reasons.push(
+            `Invalid Sales Ledger: '${item.saleLedgName}' not found in Ledger Master.`
+          );
+        }
+      }
+
+      // F. Purchase Ledger Lookup (ledg_mst)
+      let purcLedgCode = null;
+      if (item.purcLedgName) {
+        purcLedgCode = ledgMap.get(item.purcLedgName.toUpperCase());
+        if (!purcLedgCode) {
+          reasons.push(
+            `Invalid Purchase Ledger: '${item.purcLedgName}' not found in Ledger Master.`
+          );
+        }
+      }
+
+      // AGAR KOI BHI ERROR AAYA TOH ROW REJECT KARO (OPTION B)
+      if (reasons.length > 0) {
+        erroredDataList.push({
+          UTD: erroredDataList.length + 1,
+          Excel_Row: item.excelRow,
+          ITEM_NO: item.itemNo,
+          ITEM_NAME: item.itemName,
+          HSN: item.hsn,
+          GROUP: item.groupName,
+          MAIN_GROUP: item.mainGroupName,
+          TAX_RATE: item.rawGst,
+          SALE_LEDG: item.saleLedgName,
+          PURC_LEDG: item.purcLedgName,
+          rejectionReasons: reasons.join(" | "),
+        });
+        continue;
+      }
+
+      // AGAR ROW VALID HAI TOH INSERT YA UPDATE KARO
+      const itemNoKey = String(item.itemNo).trim().toUpperCase();
+      const existingItemCode = existingItemsMap.get(itemNoKey);
+      let currentItemCode;
+
+      if (existingItemCode !== undefined && existingItemCode !== null) {
+        // Existing Item => UPDATE Item_Mst
+        currentItemCode = existingItemCode;
+
+        await sequelize.query(
+          `UPDATE Item_Mst
+            SET
+              ${itemNameCol} = :itemName,
+              ${hsnCol} = :hsn,
+              ${itemCatgCol} = :itemCatg,
+              ${itemGroupCol} = :itemGroup,
+              ${gstCol} = :gst,
+              ${saleLedgCol} = :saleLedg,
+              ${purcLedgCol} = :purcLedg,
+              ${exportTypeCol} = 1
+            WHERE ${itemNoCol} = :itemNo`,
+          {
+            replacements: {
+              itemNo: item.itemNo,
+              itemName: item.itemName,
+              hsn: item.hsn,
+              itemCatg: groupCode,
+              itemGroup: mainGroupCode,
+              gst: parsedGst,
+              saleLedg: saleLedgCode,
+              purcLedg: purcLedgCode,
+            },
+            type: sequelize.QueryTypes.UPDATE,
+            transaction: t,
+          }
+        );
+
+        updatedCount++;
+      } else {
+        // New Item => INSERT into Item_Mst
+        currentItemCode = nextItemCode;
+
+        await sequelize.query(
+          `INSERT INTO Item_Mst (
+              ${itemCodeCol},
+              ${itemNoCol},
+              ${itemNameCol},
+              ${hsnCol},
+              ${itemCatgCol},
+              ${itemGroupCol},
+              ${gstCol},
+              ${saleLedgCol},
+              ${purcLedgCol},
+              ${exportTypeCol}
+            ) VALUES (
+              :itemCode,
+              :itemNo,
+              :itemName,
+              :hsn,
+              :itemCatg,
+              :itemGroup,
+              :gst,
+              :saleLedg,
+              :purcLedg,
+              1
+            )`,
+          {
+            replacements: {
+              itemCode: currentItemCode,
+              itemNo: item.itemNo,
+              itemName: item.itemName,
+              hsn: item.hsn,
+              itemCatg: groupCode,
+              itemGroup: mainGroupCode,
+              gst: parsedGst,
+              saleLedg: saleLedgCode,
+              purcLedg: purcLedgCode,
+            },
+            type: sequelize.QueryTypes.INSERT,
+            transaction: t,
+          }
+        );
+
+        existingItemsMap.set(itemNoKey, currentItemCode);
+        nextItemCode++;
+        insertedCount++;
+      }
+
+      // Save history in Item_Mst_raw_data
+      const rawCols = [];
+      const rawVals = [];
+     const rawReplacements = {
+  itemCode: currentItemCode,
+  itemNo: item.itemNo,
+  itemName: item.itemName,
+  hsn: item.hsn,
+  itemCatg: item.groupName,        // Excel ka original Group name
+  itemGroup: item.mainGroupName,   // Excel ka original Main Group name
+  gst: item.rawGst,                // Excel ka original Tax Rate (as it is)
+  saleLedg: item.saleLedgName,     // Excel ka original Sales Ledger name
+  purcLedg: item.purcLedgName,     // Excel ka original Purchase Ledger name
+  exportType: 1,
+};
+
+      if (rawColMap["ITEM_CODE"]) {
+        rawCols.push(rawColMap["ITEM_CODE"]);
+        rawVals.push(":itemCode");
+      }
+      if (rawColMap["ITEM_NO"]) {
+        rawCols.push(rawColMap["ITEM_NO"]);
+        rawVals.push(":itemNo");
+      }
+      if (rawColMap["ITEM_NAME"]) {
+        rawCols.push(rawColMap["ITEM_NAME"]);
+        rawVals.push(":itemName");
+      }
+      if (rawColMap["HSN"]) {
+        rawCols.push(rawColMap["HSN"]);
+        rawVals.push(":hsn");
+      }
+      if (rawColMap["ITEM_CATG"]) {
+        rawCols.push(rawColMap["ITEM_CATG"]);
+        rawVals.push(":itemCatg");
+      }
+      if (rawColMap["ITEM_GROUP"]) {
+        rawCols.push(rawColMap["ITEM_GROUP"]);
+        rawVals.push(":itemGroup");
+      }
+      if (rawColMap["GST"]) {
+        rawCols.push(rawColMap["GST"]);
+        rawVals.push(":gst");
+      }
+      if (rawColMap["SALE_LEDG"]) {
+        rawCols.push(rawColMap["SALE_LEDG"]);
+        rawVals.push(":saleLedg");
+      }
+      if (rawColMap["PURC_LEDG"]) {
+        rawCols.push(rawColMap["PURC_LEDG"]);
+        rawVals.push(":purcLedg");
+      }
+      if (rawColMap["EXPORT_TYPE"]) {
+        rawCols.push(rawColMap["EXPORT_TYPE"]);
+        rawVals.push(":exportType");
+      }
+      if (rawColMap["CREATED_BY"]) {
+        rawCols.push(rawColMap["CREATED_BY"]);
+        rawVals.push(":createdBy");
+        rawReplacements.createdBy = req.headers.name || req.body.user || null;
+      }
+      if (rawColMap["CREATED_AT"]) {
+        rawCols.push(rawColMap["CREATED_AT"]);
+        rawVals.push("GETDATE()");
+      }
+
+      if (rawCols.length > 0) {
+        await sequelize.query(
+          `INSERT INTO Item_Mst_raw_data (${rawCols.join(", ")}) VALUES (${rawVals.join(", ")})`,
+          {
+            replacements: rawReplacements,
+            type: sequelize.QueryTypes.INSERT,
+            transaction: t,
+          }
+        );
+      }
+
+      correctDataList.push({
+        UTD: correctDataList.length + 1,
+        Excel_Row: item.excelRow,
+        ITEM_CODE: currentItemCode,
+        ITEM_NO: item.itemNo,
+        ITEM_NAME: item.itemName,
+        HSN: item.hsn,
+        GROUP: item.groupName,
+        MAIN_GROUP: item.mainGroupName,
+        GST: parsedGst,
+        SALE_LEDG: item.saleLedgName,
+        PURC_LEDG: item.purcLedgName,
+      });
+    }
+
+    // Commit only valid rows
+    await t.commit();
+
+    return res.status(200).send({
+      Status: true,
+      Message: `Excel import processed! ${insertedCount} item(s) inserted, ${updatedCount} item(s) updated, ${erroredDataList.length} row(s) failed.`,
+      TotalProcessed: validRows.length,
+      Inserted: insertedCount,
+      Updated: updatedCount,
+      Failed: erroredDataList.length,
+      CorrectData: correctDataList,
+      ErroredData: erroredDataList,
+    });
+  } catch (error) {
+    if (t) await t.rollback();
+    console.error("Error importing item excel:", error);
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to import item excel",
+      Error: error.message,
+    });
+  }
+   finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+}
+
+exports.viewImportedItems = async function (req, res) {
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+
+    const columnsInfo = await sequelize.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Item_Mst'`,
+      { type: sequelize.QueryTypes.SELECT }
+    );
+
+    const colMap = {};
+    for (const c of columnsInfo) {
+      colMap[c.COLUMN_NAME.toUpperCase()] = c.COLUMN_NAME;
+    }
+
+    const itemCodeCol = colMap["ITEM_CODE"] || "Item_Code";
+    const itemNoCol = colMap["ITEM_NO"] || "Item_No";
+    const itemNameCol = colMap["ITEM_NAME"] || "Item_Name";
+    const hsnCol =
+      colMap["HSN"] || colMap["HSN_CODE"] || colMap["HSN_NO"] || "HSN";
+    const exportTypeCol = colMap["EXPORT_TYPE"] || "Export_Type";
+    const itemCatgCol = colMap["ITEM_CATG"] || colMap["GROUP"] || "Item_Catg";
+    const itemGroupCol =
+      colMap["ITEM_GROUP"] || colMap["MAIN_GROUP"] || "Item_Group";
+    const gstCol = colMap["GST"] || colMap["TAX_RATE"] || "GST";
+    const saleLedgCol =
+      colMap["SALE_LEDG"] || colMap["SALES_LEDGER"] || "Sale_Ledg";
+    const purcLedgCol =
+      colMap["PURC_LEDG"] || colMap["PURCHASE_LEDGER"] || "Purc_Ledg";
+
+    const search = String(
+      req.query?.search || req.body?.search || ""
+    ).trim();
+
+    const whereParts = [
+      `(im.${exportTypeCol} < 3 OR im.${exportTypeCol} IS NULL)`,
+    ];
+    const replacements = {};
+
+    if (search) {
+      whereParts.push(`(
+        CAST(im.${itemNoCol} AS NVARCHAR(250)) LIKE :search
+        OR CAST(im.${itemNameCol} AS NVARCHAR(250)) LIKE :search
+        OR CAST(im.${hsnCol} AS NVARCHAR(100)) LIKE :search
+        OR ISNULL(mg.misc_name, '') LIKE :search
+        OR ISNULL(mm.misc_name, '') LIKE :search
+        OR ISNULL(sl.ledg_name, '') LIKE :search
+        OR ISNULL(pl.ledg_name, '') LIKE :search
+      )`);
+      replacements.search = `%${search}%`;
+    }
+
+    const rows = await sequelize.query(
+      `SELECT
+          im.${itemCodeCol} AS ITEM_CODE,
+          im.${itemNoCol} AS ITEM_NO,
+          im.${itemNameCol} AS ITEM_NAME,
+          im.${hsnCol} AS HSN,
+          ISNULL(mg.misc_name, '') AS [GROUP],
+          ISNULL(mm.misc_name, '') AS MAIN_GROUP,
+          im.${gstCol} AS GST,
+          ISNULL(sl.ledg_name, '') AS SALES_LEDGER,
+          ISNULL(pl.ledg_name, '') AS PURCHASE_LEDGER
+       FROM Item_Mst im WITH (NOLOCK)
+       LEFT JOIN misc_mst mg WITH (NOLOCK)
+         ON mg.misc_type = 41 AND mg.misc_code = im.${itemCatgCol}
+       LEFT JOIN misc_mst mm WITH (NOLOCK)
+         ON mm.misc_type = 15 AND mm.misc_code = im.${itemGroupCol}
+       LEFT JOIN ledg_mst sl WITH (NOLOCK)
+         ON sl.ledg_code = im.${saleLedgCol}
+       LEFT JOIN ledg_mst pl WITH (NOLOCK)
+         ON pl.ledg_code = im.${purcLedgCol}
+       WHERE ${whereParts.join(" AND ")}
+       ORDER BY im.${itemCodeCol} DESC`,
+      {
+        replacements,
+        type: sequelize.QueryTypes.SELECT,
+      }
+    );
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Imported items fetched successfully",
+      Total: rows.length,
+      Data: rows,
+    });
+  } catch (error) {
+    console.error("Error fetching imported items:", error);
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to fetch imported items",
+      Error: error.message,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+// Download Sample Excel for Toyota Vehicle Matching Raw Data (44 columns)
+exports.downloadToyotaMatchingSample = async function (req, res) {
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Matching Data Report");
+
+    const headers = [
+      "Category",
+      "RSBU",
+      "Dealer Group",
+      "Dealer Group Name",
+      "Dealer",
+      "Dealer Outlet Name",
+      "Dealer State",
+      "Dealer City",
+      "Model",
+      "Suffix",
+      "E.Color",
+      "Vehicle Dealer Code",
+      "VIN no",
+      "Assignment date",
+      "WDDP date",
+      "Yardout date",
+      "Arrival date",
+      "Stk Ageing",
+      "CO Number / Quantity",
+      "Customer name",
+      "Contact no",
+      "Booking date",
+      "Required date",
+      "CO Ageing",
+      "Match date",
+      "Finance Status",
+      "Stock Status",
+      "Intitial Likely Delivery ToDate",
+      "Latest Likely Delivery ToDate",
+      "Status of Delivery (Late/Early/Ontime)",
+      "Latest Reason for Late/Early",
+      "Latest Followup Remarks",
+      "NEXT FOLLOW UP DATE",
+      "Team Leader",
+      "Sales Officer",
+      "Deposit",
+      "ORDER ID",
+      "ALLOCATION / VIN NO",
+      "ALLOC DT",
+      "ETD",
+      "ETA",
+      "DISPATCH DT",
+      "ARRIVAL DT",
+      "WAITING PERIOD",
+    ];
+
+    const headerRow = ws.addRow(headers);
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF193A69" },
+      };
+      cell.alignment = { vertical: "middle", horizontal: "center" };
+      cell.border = {
+        top: { style: "thin" },
+        left: { style: "thin" },
+        bottom: { style: "thin" },
+        right: { style: "thin" },
+      };
+    });
+    headerRow.height = 24;
+
+    ws.addRow([
+      "Unmatched Stock",
+      "NORTH 2",
+      "GR431",
+      "PRIDE TOYOTA",
+      "NO05A",
+      "PRIDE TOYOTA NOIDA 1S",
+      "UTTAR PRADESH",
+      "NOIDA",
+      "D22",
+      "D22BA",
+      "ZHJ",
+      "NO05A",
+      "MBJUYML1STH236396",
+      "05/11/2026",
+      "05-NOV-26",
+      "26-NOV-26",
+      "05-DEC-26",
+      "10.0",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "Late",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
+
+    ws.addRow([
+      "Unmatched Customer Orders",
+      "NORTH 2",
+      "GR431",
+      "PRIDE TOYOTA",
+      "NO05A",
+      "PRIDE TOYOTA NOIDA 1S",
+      "UTTAR PRADESH",
+      "NOIDA",
+      "D22",
+      "D22U4",
+      "ZAM",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "ORD260000013",
+      "ARUN RATHORE",
+      "9254272603",
+      "29-NOV-26",
+      "12-FEB-27",
+      "7.0",
+      "",
+      "Booking",
+      "Hold Allocation",
+      "12-FEB-27",
+      "12-FEB-27",
+      "Early",
+      "Others",
+      "",
+      "15-JAN-27",
+      "",
+      "JAY KHARI JAY",
+      "25000.0",
+      "9497523",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
+
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    ws.columns.forEach((col, idx) => {
+      const title = headers[idx] || "";
+      col.width = Math.max(title.length + 6, 16);
+    });
+
+    const buffer = await wb.xlsx.writeBuffer();
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="Toyota_Matching_Sample.xlsx"'
+    );
+    return res.status(200).send(Buffer.from(buffer));
+  } catch (error) {
+    console.error("downloadToyotaMatchingSample error:", error);
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to generate sample Excel",
+      Error: error.message,
+    });
+  }
+};
+
+// Import Toyota Vehicle Matching Raw Data from Excel / CSV
+exports.importToyotaMatchingExcel = async function (req, res) {
+  const excelFile =
+    req.files?.["excel"]?.[0] ||
+    req.files?.["file"]?.[0] ||
+    req.file ||
+    (Array.isArray(req.files) ? req.files[0] : null);
+
+  if (!excelFile) {
+    return res.status(400).send({
+      Status: false,
+      Message: "No file uploaded. Please upload an Excel/CSV file.",
+    });
+  }
+
+  let sequelize;
+  let t;
+
+  try {
+    const workbook = xlsx.read(excelFile.buffer, {
+      type: "buffer",
+      cellDates: false,
+    });
+
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Worksheet not found in uploaded file",
+      });
+    }
+
+    const rows2D = xlsx.utils.sheet_to_json(sheet, {
+      header: 1,
+      defval: "",
+      raw: false,
+    });
+
+    if (!Array.isArray(rows2D) || rows2D.length === 0) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Uploaded file is empty",
+      });
+    }
+
+    const normalizeHeader = (val) =>
+      String(val || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
+    // Auto-detect header row (supports both Sample Row 1 and CTDMS Report Row 6)
+    let headerRowIndex = -1;
+    const scanLimit = Math.min(rows2D.length, 25);
+    for (let r = 0; r < scanLimit; r++) {
+      const normalized = (rows2D[r] || []).map(normalizeHeader);
+      if (
+        normalized.includes("category") &&
+        (normalized.includes("rsbu") || normalized.includes("vin no") || normalized.includes("dealer"))
+      ) {
+        headerRowIndex = r;
+        break;
+      }
+    }
+
+    if (headerRowIndex === -1) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Valid header row (Category, RSBU, VIN no, etc.) not found in uploaded file",
+      });
+    }
+
+    const headerRow = rows2D[headerRowIndex] || [];
+    const colIndexMap = {};
+    headerRow.forEach((h, idx) => {
+      const key = normalizeHeader(h);
+      if (key && colIndexMap[key] === undefined) {
+        colIndexMap[key] = idx;
+      }
+    });
+
+    const getCell = (row, headerAliases, maxLen) => {
+      const aliases = Array.isArray(headerAliases) ? headerAliases : [headerAliases];
+      for (const alias of aliases) {
+        const idx = colIndexMap[normalizeHeader(alias)];
+        if (idx !== undefined && idx < row.length) {
+          const raw = row[idx];
+          if (raw === undefined || raw === null) return null;
+          const str = String(raw).trim();
+          if (str === "") return null;
+          return maxLen ? str.slice(0, maxLen) : str;
+        }
+      }
+      return null;
+    };
+
+    const dataRows = [];
+    const erroredRows = [];
+    let skippedCount = 0;
+
+    for (let r = headerRowIndex + 1; r < rows2D.length; r++) {
+      const row = rows2D[r] || [];
+      const excelRowNum = r + 1;
+      const hasAnyValue = row.some((cell) => String(cell || "").trim() !== "");
+      if (!hasAnyValue) {
+        skippedCount++;
+        continue;
+      }
+
+      const categoryVal = getCell(row, "Category", 100);
+      const isFooterRow =
+        !categoryVal &&
+        row.some((cell) => /^created\s*by\s*:/i.test(String(cell || "").trim()));
+
+      const mappedRow = {
+        Category: categoryVal,
+        RSBU: getCell(row, "RSBU", 100),
+        Dealer_Group: getCell(row, "Dealer Group", 50),
+        Dealer_Group_Name: getCell(row, "Dealer Group Name", 150),
+        Dealer: getCell(row, "Dealer", 50),
+        Dealer_Outlet_Name: getCell(row, "Dealer Outlet Name", 200),
+        Dealer_State: getCell(row, "Dealer State", 100),
+        Dealer_City: getCell(row, "Dealer City", 100),
+        Model: getCell(row, "Model", 50),
+        Suffix: getCell(row, "Suffix", 50),
+        E_Color: getCell(row, "E.Color", 50),
+        Vehicle_Dealer_Code: getCell(row, "Vehicle Dealer Code", 50),
+        VIN_No: getCell(row, "VIN no", 100),
+        Assignment_Date: getCell(row, "Assignment date", 50),
+        WDDP_Date: getCell(row, "WDDP date", 50),
+        Yardout_Date: getCell(row, "Yardout date", 50),
+        Arrival_Date: getCell(row, "Arrival date", 50),
+        Stk_Ageing: getCell(row, "Stk Ageing", 50),
+        CO_Number_Quantity: getCell(row, "CO Number / Quantity", 100),
+        Customer_Name: getCell(row, "Customer name", 200),
+        Contact_No: getCell(row, "Contact no", 50),
+        Booking_Date: getCell(row, "Booking date", 50),
+        Required_Date: getCell(row, "Required date", 50),
+        CO_Ageing: getCell(row, "CO Ageing", 50),
+        Match_Date: getCell(row, "Match date", 50),
+        Finance_Status: getCell(row, "Finance Status", 100),
+        Stock_Status: getCell(row, "Stock Status", 100),
+        Intitial_Likely_Delivery_ToDate: getCell(row, "Intitial Likely Delivery ToDate", 50),
+        Latest_Likely_Delivery_ToDate: getCell(row, "Latest Likely Delivery ToDate", 50),
+        Status_of_Delivery: getCell(
+          row,
+          ["Status of Delivery (Late/Early/Ontime)", "Status of Delivery"],
+          50
+        ),
+        Latest_Reason_for_Late_Early: getCell(row, "Latest Reason for Late/Early", 500),
+        Latest_Followup_Remarks: getCell(row, "Latest Followup Remarks", 1000),
+        Next_Followup_Date: getCell(row, "NEXT FOLLOW UP DATE", 50),
+        Team_Leader: getCell(row, "Team Leader", 150),
+        Sales_Officer: getCell(row, "Sales Officer", 150),
+        Deposit: getCell(row, "Deposit", 50),
+        ORDER_ID: getCell(row, "ORDER ID", 100),
+        ALLOCATION_VIN_NO: getCell(row, "ALLOCATION / VIN NO", 100),
+        ALLOC_DT: getCell(row, "ALLOC DT", 50),
+        ETD: getCell(row, "ETD", 50),
+        ETA: getCell(row, "ETA", 50),
+        DISPATCH_DT: getCell(row, "DISPATCH DT", 50),
+        ARRIVAL_DT: getCell(row, "ARRIVAL DT", 50),
+        WAITING_PERIOD: getCell(row, "WAITING PERIOD", 50),
+      };
+
+      if (isFooterRow) {
+        skippedCount++;
+        erroredRows.push({
+          UTD: erroredRows.length + 1,
+          Excel_Row: excelRowNum,
+          rejectionReasons: "Footer row (Created By) skipped",
+          ...mappedRow,
+        });
+        continue;
+      }
+
+      if (!categoryVal) {
+        skippedCount++;
+        erroredRows.push({
+          UTD: erroredRows.length + 1,
+          Excel_Row: excelRowNum,
+          rejectionReasons: "Category is missing",
+          ...mappedRow,
+        });
+        continue;
+      }
+
+      dataRows.push({
+        Excel_Row: excelRowNum,
+        ...mappedRow,
+      });
+    }
+
+    if (dataRows.length === 0) {
+      return res.status(400).send({
+        Status: false,
+        Message: "No valid data rows found in uploaded file",
+        ErroredData: erroredRows,
+      });
+    }
+
+    sequelize = await dbname(req, req.headers.compcode);
+    t = await sequelize.transaction();
+
+    await sequelize.query(
+      `UPDATE dbo.Toyota_Vh_Matching_Raw_Data
+       SET Export_Type = 33
+       WHERE ISNULL(Export_Type, 1) < 3`,
+      { transaction: t }
+    );
+
+    const insertSql = `
+      INSERT INTO dbo.Toyota_Vh_Matching_Raw_Data (
+        Category, RSBU, Dealer_Group, Dealer_Group_Name, Dealer,
+        Dealer_Outlet_Name, Dealer_State, Dealer_City, Model, Suffix,
+        E_Color, Vehicle_Dealer_Code, VIN_No, Assignment_Date, WDDP_Date,
+        Yardout_Date, Arrival_Date, Stk_Ageing, CO_Number_Quantity, Customer_Name,
+        Contact_No, Booking_Date, Required_Date, CO_Ageing, Match_Date,
+        Finance_Status, Stock_Status, Intitial_Likely_Delivery_ToDate, Latest_Likely_Delivery_ToDate, Status_of_Delivery,
+        Latest_Reason_for_Late_Early, Latest_Followup_Remarks, Next_Followup_Date, Team_Leader, Sales_Officer,
+        Deposit, ORDER_ID, ALLOCATION_VIN_NO, ALLOC_DT, ETD,
+        ETA, DISPATCH_DT, ARRIVAL_DT, WAITING_PERIOD, Export_Type
+      ) VALUES (
+        :Category, :RSBU, :Dealer_Group, :Dealer_Group_Name, :Dealer,
+        :Dealer_Outlet_Name, :Dealer_State, :Dealer_City, :Model, :Suffix,
+        :E_Color, :Vehicle_Dealer_Code, :VIN_No, :Assignment_Date, :WDDP_Date,
+        :Yardout_Date, :Arrival_Date, :Stk_Ageing, :CO_Number_Quantity, :Customer_Name,
+        :Contact_No, :Booking_Date, :Required_Date, :CO_Ageing, :Match_Date,
+        :Finance_Status, :Stock_Status, :Intitial_Likely_Delivery_ToDate, :Latest_Likely_Delivery_ToDate, :Status_of_Delivery,
+        :Latest_Reason_for_Late_Early, :Latest_Followup_Remarks, :Next_Followup_Date, :Team_Leader, :Sales_Officer,
+        :Deposit, :ORDER_ID, :ALLOCATION_VIN_NO, :ALLOC_DT, :ETD,
+        :ETA, :DISPATCH_DT, :ARRIVAL_DT, :WAITING_PERIOD, 1
+      )
+    `;
+
+    const correctRows = [];
+    for (let i = 0; i < dataRows.length; i++) {
+      const { Excel_Row, ...dbParams } = dataRows[i];
+      await sequelize.query(insertSql, {
+        replacements: dbParams,
+        type: sequelize.QueryTypes.INSERT,
+        transaction: t,
+      });
+      correctRows.push({
+        UTD: i + 1,
+        Excel_Row,
+        ...dbParams,
+      });
+    }
+
+    await t.commit();
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Toyota Matching Data Imported Successfully",
+      InsertedCount: correctRows.length,
+      SkippedCount: skippedCount,
+      CorrectData: correctRows,
+      ErroredData: erroredRows,
+    });
+  } catch (error) {
+    console.error("importToyotaMatchingExcel error:", error);
+    if (t && !t.finished) await t.rollback();
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to import Toyota Matching Excel",
+      Error: error.message,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+// View Toyota Vehicle Matching Raw Data (supports GET & POST with optional filters)
+exports.viewToyotaMatchingData = async function (req, res) {
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+
+    const source = req.method === "GET" ? req.query || {} : req.body || {};
+    const cleanParam = (val) => {
+      if (val === undefined || val === null) return null;
+      const str = String(val).trim();
+      return str === "" || str.toUpperCase() === "ALL" ? null : str;
+    };
+
+    const category = cleanParam(source.Category);
+    const model = cleanParam(source.Model);
+    const dealer = cleanParam(source.Dealer);
+    const statusOfDelivery = cleanParam(source.Status_of_Delivery);
+    const search = cleanParam(source.search);
+    const dateFrom = cleanParam(source.dateFrom || source.DateFrom || source.fromDate);
+    const dateTo = cleanParam(source.dateTo || source.DateTo || source.toDate);
+
+    if (dateFrom && !/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Invalid dateFrom format. Use YYYY-MM-DD",
+      });
+    }
+    if (dateTo && !/^\d{4}-\d{2}-\d{2}$/.test(dateTo)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Invalid dateTo format. Use YYYY-MM-DD",
+      });
+    }
+
+    const whereParts = ["1 = 1"];
+    const replacements = {};
+
+    if (category) {
+      whereParts.push("Category = :Category");
+      replacements.Category = category;
+    }
+    if (model) {
+      whereParts.push("Model = :Model");
+      replacements.Model = model;
+    }
+    if (dealer) {
+      whereParts.push("Dealer = :Dealer");
+      replacements.Dealer = dealer;
+    }
+    if (statusOfDelivery) {
+      whereParts.push("Status_of_Delivery = :Status_of_Delivery");
+      replacements.Status_of_Delivery = statusOfDelivery;
+    }
+    if (dateFrom) {
+      whereParts.push("CAST(CREATED_AT AS DATE) >= :dateFrom");
+      replacements.dateFrom = dateFrom;
+    }
+    if (dateTo) {
+      whereParts.push("CAST(CREATED_AT AS DATE) <= :dateTo");
+      replacements.dateTo = dateTo;
+    }
+    if (search) {
+      whereParts.push(
+        `(VIN_No LIKE :search OR Customer_Name LIKE :search OR CO_Number_Quantity LIKE :search OR ORDER_ID LIKE :search OR Contact_No LIKE :search)`
+      );
+      replacements.search = `%${search}%`;
+    }
+
+    const rows = await sequelize.query(
+      `SELECT
+        UTD,
+        Category,
+        RSBU,
+        Dealer_Group,
+        Dealer_Group_Name,
+        Dealer,
+        Dealer_Outlet_Name,
+        Dealer_State,
+        Dealer_City,
+        Model,
+        Suffix,
+        E_Color,
+        Vehicle_Dealer_Code,
+        VIN_No,
+        Assignment_Date,
+        WDDP_Date,
+        Yardout_Date,
+        Arrival_Date,
+        Stk_Ageing,
+        CO_Number_Quantity,
+        Customer_Name,
+        Contact_No,
+        Booking_Date,
+        Required_Date,
+        CO_Ageing,
+        Match_Date,
+        Finance_Status,
+        Stock_Status,
+        Intitial_Likely_Delivery_ToDate,
+        Latest_Likely_Delivery_ToDate,
+        Status_of_Delivery,
+        Latest_Reason_for_Late_Early,
+        Latest_Followup_Remarks,
+        Next_Followup_Date,
+        Team_Leader,
+        Sales_Officer,
+        Deposit,
+        ORDER_ID,
+        ALLOCATION_VIN_NO,
+        ALLOC_DT,
+        ETD,
+        ETA,
+        DISPATCH_DT,
+        ARRIVAL_DT,
+        WAITING_PERIOD,
+        CREATED_AT
+      FROM dbo.Toyota_Vh_Matching_Raw_Data WITH (NOLOCK)
+      WHERE ${whereParts.join(" AND ")}
+      ORDER BY UTD DESC`,
+      {
+        replacements,
+        type: sequelize.QueryTypes.SELECT,
+      }
+    );
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Toyota Matching Data fetched successfully",
+      Total: rows.length,
+      Data: rows,
+    });
+  } catch (error) {
+    console.error("viewToyotaMatchingData error:", error);
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to fetch Toyota Matching Data",
+      Error: error.message,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+
+
+

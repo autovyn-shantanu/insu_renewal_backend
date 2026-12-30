@@ -18308,20 +18308,20 @@ ALTER TABLE [dbo].[Appr_Rej_History] ADD  DEFAULT (getdate()) FOR [ValidFrom]`
       `ALTER TABLE comp_keydata ADD [Show_Attn_Summary] INT NULL`
     ]
   },
-   {
+  {
     comments: "COMP_KEYDATA",
     ID: 1557,
     queries: [
       `ALTER TABLE [GP_MST] ALTER COLUMN [Ledg_Name] [nvarchar](300) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [Cust_Id] [nvarchar](50) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [Job_No] [nvarchar](50) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [GP_Reason] [nvarchar](400) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [Acnt_Remark] [nvarchar](400) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [Surveyor_Name] [nvarchar](150) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [Insu_Name] [nvarchar](300) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [Delay_Reason] [nvarchar](200) NULL`,
-        `ALTER TABLE [GP_MST] ALTER COLUMN [Claim_No] [nvarchar](100) NULL`,
-        `CREATE TABLE [dbo].[EMPLOYEE_BALANCE](
+      `ALTER TABLE [GP_MST] ALTER COLUMN [Cust_Id] [nvarchar](50) NULL`,
+      `ALTER TABLE [GP_MST] ALTER COLUMN [Job_No] [nvarchar](50) NULL`,
+      `ALTER TABLE [GP_MST] ALTER COLUMN [GP_Reason] [nvarchar](400) NULL`,
+      `ALTER TABLE [GP_MST] ALTER COLUMN [Acnt_Remark] [nvarchar](400) NULL`,
+      `ALTER TABLE [GP_MST] ALTER COLUMN [Surveyor_Name] [nvarchar](150) NULL`,
+      `ALTER TABLE [GP_MST] ALTER COLUMN [Insu_Name] [nvarchar](300) NULL`,
+      `ALTER TABLE [GP_MST] ALTER COLUMN [Delay_Reason] [nvarchar](200) NULL`,
+      `ALTER TABLE [GP_MST] ALTER COLUMN [Claim_No] [nvarchar](100) NULL`,
+      `CREATE TABLE [dbo].[EMPLOYEE_BALANCE](
         	[EMPCODE] [nvarchar](50) NOT NULL,
         	[LOCATION] [int] NULL,
         	[OPENING_BALANCE] [int] NULL,
@@ -18425,12 +18425,12 @@ SYSTEM_VERSIONING = ON (HISTORY_TABLE = [dbo].[GP_Claim_dtl_Hst])
 ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [Created_At]
 
 ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
-`ALTER TABLE GP_MST ADD GRecd_Amt MONEY NULL`,
-`ALTER TABLE GP_MST ADD GST_AMT MONEY NULL`,
-`ALTER TABLE GP_MST ADD Outstanding MONEY NULL`
+      `ALTER TABLE GP_MST ADD GRecd_Amt MONEY NULL`,
+      `ALTER TABLE GP_MST ADD GST_AMT MONEY NULL`,
+      `ALTER TABLE GP_MST ADD Outstanding MONEY NULL`
     ]
   },
-    {
+  {
     comments: "Emp_Atnrun_Temp",
     ID: 1563,
     queries: [
@@ -18439,14 +18439,14 @@ ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
       `ALTER TABLE comp_keydata ADD aadhaar_seeding_war INT NULL DEFAULT 0`
     ]
   },
-   {
+  {
     comments: "Emp_Atnrun_Temp",
     ID: 1564,
     queries: [
       `alter table comp_keydata add Book_code NVARCHAR(10)`
     ]
   },
-   {
+  {
     comments: "comp_keydata",
     ID: 1565,
     queries: [
@@ -18521,7 +18521,7 @@ ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
         (3,'DEMO CAR GATEPASS','REMARK','Remark','SYSTEM',1,0),
         (3,'DEMO CAR GATEPASS','uploadDoc','upload Document','SYSTEM',1,0)`
     ]
-  },  
+  },
   {
     comments: "RTL_COST_MST",
     ID: 1569,
@@ -18541,11 +18541,11 @@ ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
           USER_CODE VARCHAR(50),
           CREATED_DATE DATETIME DEFAULT GETDATE()
       )`,
-          
-          
+
+
       `alter TABLE COMP_KEYDATA add trf_book_code int`
     ]
-  },  
+  },
   {
     comments: "EMPLOYEEMASTER",
     ID: 1570,
@@ -18580,8 +18580,8 @@ ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
         ALTER TABLE [dbo].[Insu_Ofr_Mst] ADD DEFAULT (getdate()) FOR [Created_At]
 
         ALTER TABLE [dbo].[Insu_Ofr_Mst] ADD DEFAULT (getdate()) FOR [ValidFrom]`,
-          
-          
+
+
       `CREATE TABLE [dbo].[Insu_Coupon](
         [Coupan_UTD] [int] IDENTITY(5000,1) NOT NULL,
         [TRANSACTION_ID] [bigint] NULL,
@@ -18623,7 +18623,7 @@ ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
 
         ALTER TABLE [dbo].[Insu_Coupon] ADD DEFAULT (getdate()) FOR [ValidFrom]`
     ]
-  }, 
+  },
   {
     comments: "RTL_COST_MST",
     ID: 1571,
@@ -18631,14 +18631,14 @@ ALTER TABLE [dbo].[GP_Claim_dtl] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
       `ALTER TABLE EXP_TRF ADD PAYMENT_AT INT NULL`,
       `alter TABLE COMP_KEYDATA add ENABLE_FACE_MATCHING INT`,
     ]
-  },  
+  },
   {
     comments: "RTL_COST_MST",
     ID: 1572,
     queries: [
       `ALTER TABLE EMPLOYEE_BALANCE ADD DEDUCTIONS NUMERIC(18, 2) NULL`,
     ]
-  },  
+  },
   {
     comments: "Daily_HR_Executive_Report",
     ID: 1573,
@@ -18679,7 +18679,7 @@ ALTER TABLE[dbo].[Daily_HR_Executive_Report] ADD DEFAULT(getdate()) FOR[Created_
  
 ALTER TABLE[dbo].[Daily_HR_Executive_Report] ADD DEFAULT(getdate()) FOR[ValidFrom]`,
     ]
-  }, 
+  },
   {
     comments: "EXPENSE_REQUEST",
     ID: 1574,
@@ -18700,8 +18700,8 @@ ALTER TABLE[dbo].[Daily_HR_Executive_Report] ADD DEFAULT(getdate()) FOR[ValidFro
     Created_By    VARCHAR(50)      ,
     Created_At    DATETIME         
 )`,
-`ALTER TABLE COMP_KEYDATA ADD OPENING_BALANCE INT NULL`,
-`CREATE TABLE [RTL_CUST](
+      `ALTER TABLE COMP_KEYDATA ADD OPENING_BALANCE INT NULL`,
+      `CREATE TABLE [RTL_CUST](
         [TRAN_ID] [int] NULL,
         [ENQUIRY_NO] [varchar](100) NULL,
         [BOOKING_ID] [varchar](50) NULL,
@@ -18711,7 +18711,7 @@ ALTER TABLE[dbo].[Daily_HR_Executive_Report] ADD DEFAULT(getdate()) FOR[ValidFro
         [Export_Type] [int] NULL
   )`
     ]
-  },   
+  },
   {
     comments: "EXPENSE_REQUEST",
     ID: 1575,
@@ -18765,8 +18765,8 @@ ALTER TABLE [dbo].[HRMS_Lead_Master] ADD  DEFAULT (getdate()) FOR [ValidFrom]
 
 `
     ]
-  },   
-    {
+  },
+  {
     comments: "EXPENSE_REQUEST",
     ID: 1576,
     queries: [
@@ -18775,7 +18775,7 @@ ALTER TABLE [dbo].[HRMS_Lead_Master] ADD  DEFAULT (getdate()) FOR [ValidFrom]
       `ALTER TABLE COMP_KEYDATA ADD IS_REAPPROVAL INT NULL`
     ]
   },
-    {
+  {
     comments: "EXPENSE_REQUEST",
     ID: 1577,
     queries: [
@@ -18790,18 +18790,18 @@ ALTER TABLE [dbo].[HRMS_Lead_Master] ADD  DEFAULT (getdate()) FOR [ValidFrom]
       `ALTER TABLE icm_ext_preinvoice_cancel ADD INVOICE_DATE DATE NULL`,
       `ALTER TABLE icm_ext_dtl ADD Icm_ext_top_tran_id int NULL`,
       `ALTER TABLE icm_ext_preinvoice_cancel ALTER COLUMN Remark VARCHAR(200) NULL`,
-      
+
     ]
   },
-   {
+  {
     comments: "app_module_version_control",
     ID: 1579,
     queries: [
       `update  app_module_version_control set min_version = 100 where module_key = '1.1.1'`
-      
+
     ]
   },
-   {
+  {
     comments: "Godown_Mst_Ext",
     ID: 1580,
     queries: [
@@ -18828,7 +18828,7 @@ SYSTEM_VERSIONING = ON (HISTORY_TABLE = [dbo].[Godown_Mst_Ext_Hst])
 
 ALTER TABLE [dbo].[Godown_Mst_Ext] ADD  DEFAULT (getdate()) FOR [ValidFrom]
 `,
-`INSERT INTO Godown_Mst_Ext
+      `INSERT INTO Godown_Mst_Ext
 (
     Godw_Code,
     Export_Type,
@@ -18849,7 +18849,7 @@ WHERE NOT EXISTS
     FROM Godown_Mst_Ext gme
     WHERE gme.Godw_Code = gm.Godw_Code
 )`
-      
+
     ]
   },
   {
@@ -18883,18 +18883,18 @@ VALUES
 (3,'DEMO CAR GATEPASS','CLAIM_SUBMITTED_DATE','Claim Submitted Date','SYSTEM',1,0),
 (3,'DEMO CAR GATEPASS','CLAIM_RECEIVED_DATE','Claim Received Date','SYSTEM',1,0),
 (3,'DEMO CAR GATEPASS','CLAIM_AMT','Claim Amount','SYSTEM',1,0)`,
-`ALTER TABLE DemoCarMaster ADD INSU_EXPIRY_DATE SMALLDATETIME NULL`,
-`ALTER TABLE DemoCarMaster ADD DATE_OF_PURCHASE SMALLDATETIME NULL`,
-`ALTER TABLE DemoCarMaster ADD HYPOTHECATION INT NULL`,
-`ALTER TABLE DemoCarMaster ADD LOAN_SUB_FROM SMALLDATETIME NULL`,
-`ALTER TABLE DemoCarMaster ADD LOAN_SUB_TO SMALLDATETIME NULL`,
-`ALTER TABLE DemoCarMaster ADD RTO_REFUND_AMT DECIMAL(10, 2) NULL`,
+      `ALTER TABLE DemoCarMaster ADD INSU_EXPIRY_DATE SMALLDATETIME NULL`,
+      `ALTER TABLE DemoCarMaster ADD DATE_OF_PURCHASE SMALLDATETIME NULL`,
+      `ALTER TABLE DemoCarMaster ADD HYPOTHECATION INT NULL`,
+      `ALTER TABLE DemoCarMaster ADD LOAN_SUB_FROM SMALLDATETIME NULL`,
+      `ALTER TABLE DemoCarMaster ADD LOAN_SUB_TO SMALLDATETIME NULL`,
+      `ALTER TABLE DemoCarMaster ADD RTO_REFUND_AMT DECIMAL(10, 2) NULL`,
 
-`ALTER TABLE DemoCarMaster ADD RTO_REFUND_DATE SMALLDATETIME NULL`,
-`ALTER TABLE DemoCarMaster ADD CLAIM_SUBMITTED_DATE SMALLDATETIME NULL`,
-`ALTER TABLE DemoCarMaster ADD CLAIM_RECEIVED_DATE SMALLDATETIME NULL`,
-`ALTER TABLE DemoCarMaster ADD CLAIM_AMT DECIMAL(10, 2) NULL`
-      
+      `ALTER TABLE DemoCarMaster ADD RTO_REFUND_DATE SMALLDATETIME NULL`,
+      `ALTER TABLE DemoCarMaster ADD CLAIM_SUBMITTED_DATE SMALLDATETIME NULL`,
+      `ALTER TABLE DemoCarMaster ADD CLAIM_RECEIVED_DATE SMALLDATETIME NULL`,
+      `ALTER TABLE DemoCarMaster ADD CLAIM_AMT DECIMAL(10, 2) NULL`
+
     ]
   },
   {
@@ -18902,10 +18902,10 @@ VALUES
     ID: 1582,
     queries: [
       `ALTER TABLE ICM_MST ADD BANK_BRANCH_CODE NVARCHAR(100)`,
-        `ALTER TABLE ICM_MST ADD RCPT_NO NVARCHAR(50)`,
-        `ALTER TABLE ICM_MST ADD REGN_NO NVARCHAR(50)`,
-        `ALTER TABLE ICM_MST ADD HYPO_DTL NVARCHAR(255)`
-      
+      `ALTER TABLE ICM_MST ADD RCPT_NO NVARCHAR(50)`,
+      `ALTER TABLE ICM_MST ADD REGN_NO NVARCHAR(50)`,
+      `ALTER TABLE ICM_MST ADD HYPO_DTL NVARCHAR(255)`
+
     ]
   },
   {
@@ -19017,7 +19017,7 @@ ALTER TABLE [dbo].[leave_policies] ADD  DEFAULT ((0)) FOR [encashment_allowed]
 ALTER TABLE [dbo].[leave_policies] ADD  DEFAULT ((0)) FOR [expiry_allowed]
 
 `,
-`CREATE TABLE [dbo].[icm_ext_follow_up](
+      `CREATE TABLE [dbo].[icm_ext_follow_up](
 	[UTD] [int] IDENTITY(1,1) NOT NULL,
 	[next_meeting_date] [date] NULL,
 	[remark] [varchar](1000) NULL,
@@ -19044,7 +19044,7 @@ SYSTEM_VERSIONING = ON (HISTORY_TABLE = [dbo].[icm_ext_follow_up_Hst])
 ALTER TABLE [dbo].[icm_ext_follow_up] ADD  DEFAULT (getdate()) FOR [Created_At]
 
 `,
-`CREATE TABLE [dbo].[ClientIntake_Mst](
+      `CREATE TABLE [dbo].[ClientIntake_Mst](
     [UTD]               [int] IDENTITY(1,1) NOT NULL,
     [COMPANY_NAME]      [varchar](250)  NULL,
     [INDUSTRY]          [varchar](150)  NULL,
@@ -19184,7 +19184,7 @@ CREATE TABLE [dbo].[RTL_Exch_Veh](
 	[ENG_No] [nvarchar](20) NULL
 ) ON [PRIMARY]
 `,
-`CREATE TABLE [dbo].[salary_policies](
+      `CREATE TABLE [dbo].[salary_policies](
   [UTD] [int] IDENTITY(1,1) NOT NULL,
      company_code VARCHAR(20) NOT NULL,
     policy_name VARCHAR(200) NOT NULL,
@@ -19267,8 +19267,8 @@ ADD
     Updated_by VARCHAR(30) NULL;
 
 `,
-`ALTER TABLE COMP_KEYDATA ADD Enb_Dupli_Mob BIT NOT NULL DEFAULT 0`
-      
+      `ALTER TABLE COMP_KEYDATA ADD Enb_Dupli_Mob BIT NOT NULL DEFAULT 0`
+
     ]
   },
   {
@@ -19276,12 +19276,12 @@ ADD
     ID: 1586,
     queries: [
       `alter table icm_ext add [Final_Inv_Emailto] [varchar](200) NULL`,
-	      `alter table icm_ext add [Final_Inv_Cc] [varchar](200) NULL`,
-	      `alter table icm_ext add [Final_Inv_EmailFinName] [varchar](300) NULL`,
-	      `alter table icm_ext add [Final_Inv_BankerName] [varchar](200) NULL`,
-	      `alter table icm_ext add [Final_Inv_BankerNo] [varchar](20) NULL`,
-	      `alter table icm_ext add [Final_Inv_Emaildate] [datetime2](7) NULL`,
-        `CREATE TABLE [dbo].[PRINT_TEMPLATES](
+      `alter table icm_ext add [Final_Inv_Cc] [varchar](200) NULL`,
+      `alter table icm_ext add [Final_Inv_EmailFinName] [varchar](300) NULL`,
+      `alter table icm_ext add [Final_Inv_BankerName] [varchar](200) NULL`,
+      `alter table icm_ext add [Final_Inv_BankerNo] [varchar](20) NULL`,
+      `alter table icm_ext add [Final_Inv_Emaildate] [datetime2](7) NULL`,
+      `CREATE TABLE [dbo].[PRINT_TEMPLATES](
       [TRAN_ID] [int] IDENTITY(1,1) NOT NULL,
       [TEMPLATE_ID] [int] NULL,
       [EMPCODE] [varchar](20) NULL,
@@ -19324,14 +19324,14 @@ ADD
     ID: 1587,
     queries: [
       `ALTER TABLE ClientIntake_Mst ADD GST_NUMBER NVARCHAR(50) NULL;`,
-        `ALTER TABLE ClientIntake_Mst ADD PRODUCT_NAME NVARCHAR(100) NULL;`,
-        `ALTER TABLE ClientIntake_Mst ADD SELECTED_PLAN NVARCHAR(50) NULL;`,
-        `ALTER TABLE ClientIntake_Mst ADD OTP_CODE NVARCHAR(10) NULL;`,
-        `ALTER TABLE ClientIntake_Mst ADD OTP_VERIFIED BIT DEFAULT 0 NULL;`,
-        `ALTER TABLE ClientIntake_Mst ADD COMPANY_ADDRESS NVARCHAR(500) NULL; `,
-        `ALTER TABLE ClientIntake_Mst ADD TOKEN_NUMBER NVARCHAR(10) NULL;`,
-        `ALTER TABLE ClientIntake_Mst ADD PDF_PATH NVARCHAR(500) NULL`,
-        `ALTER TABLE ClientIntake_Mst
+      `ALTER TABLE ClientIntake_Mst ADD PRODUCT_NAME NVARCHAR(100) NULL;`,
+      `ALTER TABLE ClientIntake_Mst ADD SELECTED_PLAN NVARCHAR(50) NULL;`,
+      `ALTER TABLE ClientIntake_Mst ADD OTP_CODE NVARCHAR(10) NULL;`,
+      `ALTER TABLE ClientIntake_Mst ADD OTP_VERIFIED BIT DEFAULT 0 NULL;`,
+      `ALTER TABLE ClientIntake_Mst ADD COMPANY_ADDRESS NVARCHAR(500) NULL; `,
+      `ALTER TABLE ClientIntake_Mst ADD TOKEN_NUMBER NVARCHAR(10) NULL;`,
+      `ALTER TABLE ClientIntake_Mst ADD PDF_PATH NVARCHAR(500) NULL`,
+      `ALTER TABLE ClientIntake_Mst
 ADD
     PAYMENT_TERMS_CODE INT NULL,
     NO_MNTH INT NULL,
@@ -19348,7 +19348,7 @@ ADD
     ID: 1588,
     queries: [
       `alter TABLE Shift_Approver add SHIFT_CODE INT`,
-        `
+      `
 CREATE TABLE [dbo].[attendance_policies_table](
 	[UTD] [int] IDENTITY(1,1) NOT NULL,
 	[company_code] [varchar](20) NOT NULL,
@@ -19443,7 +19443,7 @@ ALTER TABLE [dbo].[attendance_policies_table] ADD  DEFAULT ((0)) FOR [allow_face
 ALTER TABLE [dbo].[attendance_policies_table] ADD  DEFAULT (getdate()) FOR [created_at]
 
 `,
-`
+      `
 CREATE TABLE [dbo].[attendance_status_rules_table](
 	[UTD] [int] IDENTITY(1,1) NOT NULL,
 	[policy_utd] [int] NOT NULL,
@@ -19487,14 +19487,14 @@ ALTER TABLE [dbo].[attendance_status_rules_table] ADD  DEFAULT (getdate()) FOR [
 `
     ]
   },
-   {
+  {
     comments: "HRMS_Lead_Master",
     ID: 1589,
     queries: [
-       `ALTER TABLE HRMS_Lead_Master ADD Attachment VARCHAR(500) NULL`,
-        `ALTER TABLE EMPLOYEE_BALANCE ADD DEDUCTION_TYPE INT NULL`,
-        `alter TABLE COMP_KEYDATA ALTER COLUMN HOD_Sales [varchar](50) NULL`,
-        `ALTER TABLE ClientIntake_Mst
+      `ALTER TABLE HRMS_Lead_Master ADD Attachment VARCHAR(500) NULL`,
+      `ALTER TABLE EMPLOYEE_BALANCE ADD DEDUCTION_TYPE INT NULL`,
+      `alter TABLE COMP_KEYDATA ALTER COLUMN HOD_Sales [varchar](50) NULL`,
+      `ALTER TABLE ClientIntake_Mst
 ADD
     PLAN_CODE INT NULL,
     TOTAL_AMOUNT DECIMAL(12,2) NULL,
@@ -19517,17 +19517,17 @@ ADD
     comments: "HRMS_Lead_Master",
     ID: 1590,
     queries: [
-       `ALTER TABLE HRMS_Lead_Master ALTER COLUMN EMPLOYEES NVARCHAR(50);`,
+      `ALTER TABLE HRMS_Lead_Master ALTER COLUMN EMPLOYEES NVARCHAR(50);`,
     ]
   },
   {
     comments: "HRMS_Lead_Master",
     ID: 1591,
     queries: [
-       `ALTER TABLE salary_policies ADD  pt_slabs_male VARCHAR(MAX) NULL`,
-        `ALTER TABLE salary_policies ADD  pt_slabs_female VARCHAR(MAX) NULL`,
-        `ALTER TABLE COMP_KEYDATA ADD is_cust_unique_ledger BIT NOT NULL DEFAULT(0);`,
-        `INSERT INTO Mand_Mst
+      `ALTER TABLE salary_policies ADD  pt_slabs_male VARCHAR(MAX) NULL`,
+      `ALTER TABLE salary_policies ADD  pt_slabs_female VARCHAR(MAX) NULL`,
+      `ALTER TABLE COMP_KEYDATA ADD is_cust_unique_ledger BIT NOT NULL DEFAULT(0);`,
+      `INSERT INTO Mand_Mst
           (misc_code, misc_name, field_name, field_Abbr, Created_By, Export_Type, IsMandtory)
           VALUES
           (4,'Lead Management','INV_Date','Lead Date','SYSTEM',1,1),
@@ -19578,9 +19578,9 @@ ADD
           (4,'Lead Management','insurance','3rd Party Insu.Amount','SYSTEM',1,0),
           (4,'Lead Management','oldNetAmt','Net Amount','SYSTEM',1,0),
           (4,'Lead Management','Fuel_Type','Fuel Type','SYSTEM',1,0)`,
-          `alter TABLE salary_policies ALTER COLUMN lwf_month [varchar](100) NULL`,
-            `ALTER TABLE salary_policies ADD lwf_contribution_type VARCHAR(30) NULL`,
-            `ALTER TABLE salary_policies
+      `alter TABLE salary_policies ALTER COLUMN lwf_month [varchar](100) NULL`,
+      `ALTER TABLE salary_policies ADD lwf_contribution_type VARCHAR(30) NULL`,
+      `ALTER TABLE salary_policies
             ADD
                 ewf_applicable      BIT             NOT NULL DEFAULT 0,
                 ewf_wage_base        VARCHAR(MAX)    NULL,
@@ -19589,8 +19589,8 @@ ADD
                 ewf_ceiling         DECIMAL(10,2)   NULL`,
 
 
-            `ALTER TABLE salary_policies ADD ot_calc_type NVARCHAR(20) NULL `,
-            `
+      `ALTER TABLE salary_policies ADD ot_calc_type NVARCHAR(20) NULL `,
+      `
               CREATE TABLE [dbo].[REPORT_MST](
               	[UTD] [int] IDENTITY(1,1) NOT NULL,
               	[block_id] [varchar](50) NULL,
@@ -19624,8 +19624,8 @@ ADD
     comments: "HRMS_Lead_Master",
     ID: 1592,
     queries: [
-       `ALTER TABLE EmployeeMaster_hst ADD Source_Code VARCHAR(20) NULL;`,
-       `ALTER TABLE EmployeeMaster ADD Source_Code VARCHAR(20) NULL;`,
+      `ALTER TABLE EmployeeMaster_hst ADD Source_Code VARCHAR(20) NULL;`,
+      `ALTER TABLE EmployeeMaster ADD Source_Code VARCHAR(20) NULL;`,
       `
 CREATE TABLE [dbo].[facemachinerawpunch](
 	[cardno] [char](30) NOT NULL,
@@ -19641,7 +19641,7 @@ CREATE TABLE [dbo].[facemachinerawpunch](
     comments: "HRMS_Lead_Master",
     ID: 1593,
     queries: [
-       `CREATE TABLE [dbo].[Master_User_Right](
+      `CREATE TABLE [dbo].[Master_User_Right](
         [UTD] [int] IDENTITY(1,1) NOT NULL,
         [ID] [int] NOT NULL,
         [MISC_NAME] [nvarchar](100) NOT NULL,
@@ -19686,8 +19686,8 @@ WITH
 (
     SYSTEM_VERSIONING = ON (HISTORY_TABLE = [dbo].[PAYROLL_COMP_SETUP_Hst])
 )`,
-`ALTER TABLE [dbo].[PAYROLL_COMP_SETUP] ADD DEFAULT (getdate()) FOR [ValidFrom]`,
-`ALTER TABLE [dbo].[PAYROLL_COMP_SETUP] ADD DEFAULT (getdate()) FOR [Created_At]`
+      `ALTER TABLE [dbo].[PAYROLL_COMP_SETUP] ADD DEFAULT (getdate()) FOR [ValidFrom]`,
+      `ALTER TABLE [dbo].[PAYROLL_COMP_SETUP] ADD DEFAULT (getdate()) FOR [Created_At]`
     ]
   },
   {
@@ -19722,48 +19722,48 @@ ALTER TABLE [dbo].[Campain_Variables] ADD  DEFAULT (getdate()) FOR [Created_At]
 ALTER TABLE [dbo].[Campain_Variables] ADD  DEFAULT (getdate()) FOR [ValidFrom]
 
 `,
-`ALTER TABLE HRSetu_Module_Mst ADD IN_ATTENDANCE BIT DEFAULT 0 NULL`,
+      `ALTER TABLE HRSetu_Module_Mst ADD IN_ATTENDANCE BIT DEFAULT 0 NULL`,
 
     ],
   },
   {
-  ID: 1595,
-  queries: [
-    `ALTER TABLE SALARYSTRUCTURE ADD Daily_Wages MONEY NULL`
-  ]
-},
-{
-  ID: 1596,
-  queries: [
-    `ALTER TABLE ItemsDtl ADD Returned_Qty DECIMAL(18,2)  NULL;`,
-    `alter TABLE comp_keydata add Auto_Appr_Bulk_MP int DEFAULT 1`,
-    `update COMP_KEYDATA set Auto_Appr_Bulk_MP = 1`
-  ]
-},
-{
-  ID: 1597,
-  queries: [
-    `ALTER TABLE COMP_KEYDATA ADD ISRANGECODESAME BIT NOT NULL DEFAULT 0`
-  ]
-},
-{
-  ID: 1598,
-  queries: [
-    `ALTER TABLE Salary_Approver ADD Daily_Wages MONEY NULL`
-  ]
-},
-{
-  ID: 1599,
-  comments: "SalaryReportTemplate",
-  queries: [
-    `ALTER TABLE SalaryReportTemplate
+    ID: 1595,
+    queries: [
+      `ALTER TABLE SALARYSTRUCTURE ADD Daily_Wages MONEY NULL`
+    ]
+  },
+  {
+    ID: 1596,
+    queries: [
+      `ALTER TABLE ItemsDtl ADD Returned_Qty DECIMAL(18,2)  NULL;`,
+      `alter TABLE comp_keydata add Auto_Appr_Bulk_MP int DEFAULT 1`,
+      `update COMP_KEYDATA set Auto_Appr_Bulk_MP = 1`
+    ]
+  },
+  {
+    ID: 1597,
+    queries: [
+      `ALTER TABLE COMP_KEYDATA ADD ISRANGECODESAME BIT NOT NULL DEFAULT 0`
+    ]
+  },
+  {
+    ID: 1598,
+    queries: [
+      `ALTER TABLE Salary_Approver ADD Daily_Wages MONEY NULL`
+    ]
+  },
+  {
+    ID: 1599,
+    comments: "SalaryReportTemplate",
+    queries: [
+      `ALTER TABLE SalaryReportTemplate
 ADD EXPORT_TYPE INT NULL,
     CREATED_BY VARCHAR(50) NULL,
     UPDATED_BY VARCHAR(50) NULL,
     UPDATED_AT DATETIME NULL`,
-    `ALTER TABLE COMP_KEYDATA
+      `ALTER TABLE COMP_KEYDATA
 ADD ALLOW_TASK_MANAGEMENT INT NULL`,
-`ALTER TABLE EmployeeTransfers
+      `ALTER TABLE EmployeeTransfers
             ADD
     [APPR_1_CODE] [varchar](100) NULL,
       [APPR_1_STAT] [tinyint] NULL,
@@ -19778,15 +19778,15 @@ ADD ALLOW_TASK_MANAGEMENT INT NULL`,
       [APPR_3_DATE] [datetime2](7) NULL,
       [APPR_3_REM] [varchar](300) NULL,
       [FIN_APPR] [tinyint] NULL`
-  ]
-},
-{
-  ID: 1600,
-  comments: "SalaryReportTemplate",
-  queries: [
-    `ALTER TABLE leave_policies ALTER COLUMN leave_from_value DECIMAL(5,2) NULL;`,
-`ALTER TABLE leave_policies ALTER COLUMN leave_from_value_alloted DECIMAL(5,2) NULL;`,
-    `CREATE TABLE Tour_Master (
+    ]
+  },
+  {
+    ID: 1600,
+    comments: "SalaryReportTemplate",
+    queries: [
+      `ALTER TABLE leave_policies ALTER COLUMN leave_from_value DECIMAL(5,2) NULL;`,
+      `ALTER TABLE leave_policies ALTER COLUMN leave_from_value_alloted DECIMAL(5,2) NULL;`,
+      `CREATE TABLE Tour_Master (
     Tour_ID INT IDENTITY(1,1) PRIMARY KEY,
     EMP_Code VARCHAR(50) NOT NULL,
     Company_Code VARCHAR(50) NOT NULL,
@@ -19800,7 +19800,7 @@ ADD ALLOW_TASK_MANAGEMENT INT NULL`,
     Created_At DATETIME DEFAULT GETDATE()
 );`,
 
-`CREATE TABLE Tour_Location_Log (
+      `CREATE TABLE Tour_Location_Log (
     Log_ID INT IDENTITY(1,1) PRIMARY KEY,
     Tour_ID INT NOT NULL,
     EMP_Code VARCHAR(50) NOT NULL,
@@ -19816,26 +19816,26 @@ ADD ALLOW_TASK_MANAGEMENT INT NULL`,
 CREATE INDEX IX_Tour_Master_Emp_Status ON Tour_Master(EMP_Code, Company_Code, Status);
 CREATE INDEX IX_Tour_Location_Log_TourID ON Tour_Location_Log(Tour_ID);`
 
-  ]
-},
-{
-  ID: 1601,
-  comments: "SalaryReportTemplate",
-  queries: [
-    `ALTER TABLE leave_policies ALTER COLUMN leave_from_value DECIMAL(5,2) NULL`,
-    `ALTER TABLE leave_policies ADD leave_value DECIMAL(3,1) `,     
+    ]
+  },
+  {
+    ID: 1601,
+    comments: "SalaryReportTemplate",
+    queries: [
+      `ALTER TABLE leave_policies ALTER COLUMN leave_from_value DECIMAL(5,2) NULL`,
+      `ALTER TABLE leave_policies ADD leave_value DECIMAL(3,1) `,
       `ALTER TABLE leave_policies ADD emp_type VARCHAR(50) `,
       `ALTER TABLE leave_policies ADD fixed_date VARCHAR(2) `,
       `ALTER TABLE leave_policies ADD leave_from_option_alloted VARCHAR(10) `,
-    `CREATE INDEX IX_Tour_Location_Log_TourID ON Tour_Location_Log(Tour_ID)`
+      `CREATE INDEX IX_Tour_Location_Log_TourID ON Tour_Location_Log(Tour_ID)`
 
-  ]
-},
-{
-  ID: 1602,
-  comments: "Active_Module_Report",
-  queries: [
-    `CREATE TABLE [dbo].[Active_Module_Report](
+    ]
+  },
+  {
+    ID: 1602,
+    comments: "Active_Module_Report",
+    queries: [
+      `CREATE TABLE [dbo].[Active_Module_Report](
       [UTD] [int] IDENTITY(1,1) NOT NULL,
       [DLR_ID] [varchar](50) NULL,
       [DB_Name] [varchar](50) NULL,
@@ -19864,51 +19864,51 @@ SYSTEM_VERSIONING = ON (HISTORY_TABLE = [dbo].[Active_Module_Report_Hst])
 ALTER TABLE [dbo].[Active_Module_Report] ADD  DEFAULT (getdate()) FOR [Created_At]
 
 ALTER TABLE [dbo].[Active_Module_Report] ADD  DEFAULT (getdate()) FOR [ValidFrom]`,
-    `ALTER TABLE COMP_KEYDATA ADD is_Daily_Wages VARCHAR(10) NULL`     
+      `ALTER TABLE COMP_KEYDATA ADD is_Daily_Wages VARCHAR(10) NULL`
 
-  ]
-},
-{
-  ID: 1603,
-  comments: "SalaryReportTemplate",
-  queries: [
-    `ALTER TABLE DemoCarMaster ADD EXP_FUEL_QTY DECIMAL(10,2) NULL;`,
-`ALTER TABLE COMP_KEYDATA ADD FUEL_VARIANCE_THRESHOLD_PCT DECIMAL(10,2) NULL;`,
-`ALTER TABLE FuelSlip ADD PP_LAST_KM INT NULL;`,
-`ALTER TABLE FuelSlip ADD EXP_FUEL_QTY DECIMAL(10,2) NULL;`,
-`ALTER TABLE FuelSlip ADD LastFilledQty DECIMAL(10,2) NULL;`,
-`ALTER TABLE FuelSlip ADD ACTUAL_AVG DECIMAL(10,2) NULL;`,
-`ALTER TABLE FuelSlip ADD VARIANCE_PCT DECIMAL(10,2) NULL;`,
-`ALTER TABLE FuelSlip ADD THRESHOLD_APPLIED DECIMAL(10,2) NULL;`,
-`ALTER TABLE FuelSlip ADD EMPCODE INT NULL;`,
+    ]
+  },
+  {
+    ID: 1603,
+    comments: "SalaryReportTemplate",
+    queries: [
+      `ALTER TABLE DemoCarMaster ADD EXP_FUEL_QTY DECIMAL(10,2) NULL;`,
+      `ALTER TABLE COMP_KEYDATA ADD FUEL_VARIANCE_THRESHOLD_PCT DECIMAL(10,2) NULL;`,
+      `ALTER TABLE FuelSlip ADD PP_LAST_KM INT NULL;`,
+      `ALTER TABLE FuelSlip ADD EXP_FUEL_QTY DECIMAL(10,2) NULL;`,
+      `ALTER TABLE FuelSlip ADD LastFilledQty DECIMAL(10,2) NULL;`,
+      `ALTER TABLE FuelSlip ADD ACTUAL_AVG DECIMAL(10,2) NULL;`,
+      `ALTER TABLE FuelSlip ADD VARIANCE_PCT DECIMAL(10,2) NULL;`,
+      `ALTER TABLE FuelSlip ADD THRESHOLD_APPLIED DECIMAL(10,2) NULL;`,
+      `ALTER TABLE FuelSlip ADD EMPCODE INT NULL;`,
 
-`ALTER TABLE FuelSlip ADD APPR_1_CODE VARCHAR(50) NULL;`,
-`ALTER TABLE FuelSlip ADD APPR_1_STAT INT NULL ;`,
-`ALTER TABLE FuelSlip ADD APPR_1_DATE DATETIME NULL;`,
-`ALTER TABLE FuelSlip ADD APPR_1_REMARK VARCHAR(250) NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_1_CODE VARCHAR(50) NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_1_STAT INT NULL ;`,
+      `ALTER TABLE FuelSlip ADD APPR_1_DATE DATETIME NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_1_REMARK VARCHAR(250) NULL;`,
 
-`ALTER TABLE FuelSlip ADD APPR_2_CODE VARCHAR(50) NULL;`,
-`ALTER TABLE FuelSlip ADD APPR_2_STAT INT NULL ;`,
-`ALTER TABLE FuelSlip ADD APPR_2_DATE DATETIME NULL;`,
-`ALTER TABLE FuelSlip ADD APPR_2_REMARK VARCHAR(250) NULL;`,
-`ALTER TABLE FuelSlip ADD APPR_3_CODE VARCHAR(50) NULL`,
-`ALTER TABLE FuelSlip ADD APPR_3_STAT INT NULL;`,
-`ALTER TABLE FuelSlip ADD APPR_3_DATE DATETIME NULL;`,
-`ALTER TABLE FuelSlip ADD APPR_3_REMARK VARCHAR(250) NULL`,
-`ALTER TABLE FuelSlip ADD APPR_REQUIRED INT NULL `,
-`ALTER TABLE FuelSlip ADD FIN_APPR INT NULL ;`,
+      `ALTER TABLE FuelSlip ADD APPR_2_CODE VARCHAR(50) NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_2_STAT INT NULL ;`,
+      `ALTER TABLE FuelSlip ADD APPR_2_DATE DATETIME NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_2_REMARK VARCHAR(250) NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_3_CODE VARCHAR(50) NULL`,
+      `ALTER TABLE FuelSlip ADD APPR_3_STAT INT NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_3_DATE DATETIME NULL;`,
+      `ALTER TABLE FuelSlip ADD APPR_3_REMARK VARCHAR(250) NULL`,
+      `ALTER TABLE FuelSlip ADD APPR_REQUIRED INT NULL `,
+      `ALTER TABLE FuelSlip ADD FIN_APPR INT NULL ;`,
 
-`ALTER TABLE DemoCarMaster ADD PP_LAST_KM INT NULL`,
-`ALTER TABLE COMP_KEYDATA ADD fuel_module int NULL`
+      `ALTER TABLE DemoCarMaster ADD PP_LAST_KM INT NULL`,
+      `ALTER TABLE COMP_KEYDATA ADD fuel_module int NULL`
 
-  ]
-},
-{
-  ID: 1604,
-  comments: "SalaryReportTemplate",
-  queries: [
-    `ALTER TABLE COMP_KEYDATA ADD allow_chng_Date_EmpDed INT NULL`,
-`CREATE TABLE [dbo].[Leave_Generation_Log](
+    ]
+  },
+  {
+    ID: 1604,
+    comments: "SalaryReportTemplate",
+    queries: [
+      `ALTER TABLE COMP_KEYDATA ADD allow_chng_Date_EmpDed INT NULL`,
+      `CREATE TABLE [dbo].[Leave_Generation_Log](
     [UTD] [int] IDENTITY(1,1) NOT NULL,
     [PolicyId] [int] NULL,
     [EmpCode] [varchar](50) NULL,
@@ -19933,7 +19933,7 @@ ALTER TABLE [dbo].[Leave_Generation_Log] ADD  DEFAULT ((1)) FOR [export_type]
 ALTER TABLE [dbo].[Leave_Generation_Log] ADD  DEFAULT (getdate()) FOR [created_at]
 
 ALTER TABLE [dbo].[Leave_Generation_Log] ADD  DEFAULT (getdate()) FOR [Generated_On]`,
-`CREATE TABLE Leave_Encashment (
+      `CREATE TABLE Leave_Encashment (
     UTD                 INT IDENTITY(1,1) PRIMARY KEY,
     Emp_Code            NVARCHAR(20)    NOT NULL,
     Leave_Type          INT             NOT NULL,
@@ -19955,19 +19955,19 @@ ALTER TABLE [dbo].[Leave_Generation_Log] ADD  DEFAULT (getdate()) FOR [Generated
 -- Helpful index for lookups by employee/month/year
 CREATE INDEX IX_Leave_Encashment_Emp_Month_Year
 ON Leave_Encashment (Emp_Code, Leave_Type, Leave_Mnth, Leave_Yr);`,
-`ALTER TABLE FuelSlip ALTER COLUMN EMPCODE VARCHAR(50)`,
-`ALTER TABLE Salary_Approver ADD GRATUITY DECIMAL(18,2) NULL`,
-`ALTER TABLE SALARYSTRUCTURE ADD GRATUITY DECIMAL(18,2) NULL;`,
-`ALTER TABLE COMP_KEYDATA ADD GRATUITY INT NULL ;`
+      `ALTER TABLE FuelSlip ALTER COLUMN EMPCODE VARCHAR(50)`,
+      `ALTER TABLE Salary_Approver ADD GRATUITY DECIMAL(18,2) NULL`,
+      `ALTER TABLE SALARYSTRUCTURE ADD GRATUITY DECIMAL(18,2) NULL;`,
+      `ALTER TABLE COMP_KEYDATA ADD GRATUITY INT NULL ;`
 
-  ]
-},
-{
-  ID: 1604,
-  queries: [
-    `UPDATE Comp_keydata SET New_dev_code = 1604`
-  ]
-}
+    ]
+  },
+  {
+    ID: 1604,
+    queries: [
+      `UPDATE Comp_keydata SET New_dev_code = 1604`
+    ]
+  }
 ];
 
 module.exports = DBQUERIES;

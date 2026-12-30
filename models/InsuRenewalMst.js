@@ -12,8 +12,7 @@ const Insu_Renewal_Mst = (sequelize, DataTypes) => {
 
       CREATED_AT: { type: DataTypes.DATE, allowNull: false, defaultValue: Sequelize.fn("GETDATE") },
 
-      LOC_CODE: { type: DataTypes.INTEGER, allowNull: true },
-
+      loc_code : { type: DataTypes.INTEGER, allowNull: true},
       // GENERATED ALWAYS (temporal)
       VALIDFROM: { type: DataTypes.DATE, allowNull: true },
       VALIDTO: { type: DataTypes.DATE, allowNull: true },

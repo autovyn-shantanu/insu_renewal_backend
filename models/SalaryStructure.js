@@ -58,6 +58,15 @@ const _Salarystructure = function (sequelize, DataTypes) {
   type: DataTypes.DECIMAL(19, 4),
   allowNull: true
 },
+Gratuity: {
+  type: DataTypes.DECIMAL(19,4),
+  allowNull: true
+},
+
+Bonus_Amount: {
+  type: DataTypes.DECIMAL(19,4),
+  allowNull: true
+},
     Export_Type: {
       type: DataTypes.INTEGER,
       allowNull: true

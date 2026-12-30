@@ -1,4 +1,3 @@
-// models/Insu_Renewal_Raw_Data.js
 const Sequelize = require("sequelize");
 
 const Insu_Renewal_Raw_Data = (sequelize, DataTypes) => {

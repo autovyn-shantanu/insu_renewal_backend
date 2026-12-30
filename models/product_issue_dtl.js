@@ -27,6 +27,14 @@ const _Product_Issue_Dtl = function (sequelize, DataTypes) {
       type: DataTypes.STRING(255),
       allowNull: true
     },
+    UOM: {
+      type: DataTypes.STRING(50),
+      allowNull: true
+    },
+    Purpose: {
+      type: DataTypes.STRING(500),
+      allowNull: true
+    },
   }, {
     sequelize,
     tableName: 'Product_Issue_dtl',
@@ -47,12 +55,12 @@ const _Product_Issue_Dtl = function (sequelize, DataTypes) {
 const Joi = require('joi');
 
 const productIssueDtlSchema = Joi.object({
-  UTD: Joi.number().integer().positive(), 
+  UTD: Joi.number().integer().positive(),
   Product_Issue: Joi.string().max(10).required(),
   Asset_Product: Joi.string().max(20).required(),
   Asset_Issue_Qty: Joi.string().max(20).required(),
-  Revoke: Joi.string().max(20).allow(null), 
-  Created_By: Joi.string().max(255).allow(null), 
+  Revoke: Joi.string().max(20).allow(null),
+  Created_By: Joi.string().max(255).allow(null),
 });
 
 module.exports = { _Product_Issue_Dtl, productIssueDtlSchema };

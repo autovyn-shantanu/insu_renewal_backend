@@ -540,11 +540,11 @@ exports.updateDataforuser = async function (req, res) {
 
     // Remove rights that admin has and are unchecked in request
     for (const right of taraRights) {
-  const rKey = `${right.Module_Code}::${right.Optn_Name}`;
-  if (!requestedRightKeys.has(rKey)) {
-    await right.destroy({ transaction: t });
-  }
-}
+      const rKey = `${right.Module_Code}::${right.Optn_Name}`;
+      if (!requestedRightKeys.has(rKey)) {
+        await right.destroy({ transaction: t });
+      }
+    }
 
     // Add/update new rights
     for (const entry of requestedRights) {
@@ -832,6 +832,12 @@ exports.approvalmatrix = async function (req, res) {
 };
 exports.login = async function (req, res) {
   let { User_Name, Password, Year } = req.body;
+  const isHrSetu = Boolean(
+    req.body.isHrSetu === true ||
+    req.body.isHrSetu === "true" ||
+    req.body.isHrSetu === 1 ||
+    String(req.body.appType || req.body.source || "").toLowerCase() === "hrsetu"
+  );
   let sequelize;
   try {
     sequelize = await dbname(req, req.headers.compcode);
@@ -887,7 +893,7 @@ User_Code in (SELECT ERP_User_Code FROM User_tbl WHERE Export_type =1 AND Module
       });
 
       const sql = `
-      SELECT shortcut, url 
+      SELECT shortcut, url,url2
       FROM user_shortcuts 
       WHERE usercode = ?;
     `;
@@ -992,7 +998,10 @@ User_Code in (SELECT ERP_User_Code FROM User_tbl WHERE Export_type =1 AND Module
 
       // Convert array to object format like { shortcut1: url1, shortcut2: url2 }
       const shortcuts = short_results.reduce((acc, row) => {
-        acc[row.shortcut] = row.url;
+        const selectedUrl = isHrSetu ? row.url2 : row.url;
+        if (selectedUrl) {
+          acc[row.shortcut] = selectedUrl;
+        }
         return acc;
       }, {});
       const Deal = DealerRights.map((item) => item.Optn_Name);
@@ -1266,7 +1275,7 @@ exports.findMatrixEmployees = async function (req, res) {
         em.export_type = 1
         AND em.location IN (${req.body.branch})
         ${leftCondition}
-    `; 
+    `;
 
     if (approvalType === "defined") {
       whereCondition += `
@@ -1278,7 +1287,7 @@ exports.findMatrixEmployees = async function (req, res) {
       whereCondition += `
         AND am.EMPCODE IS NULL
       `;
-    } 
+    }
 
     if (approvalType === "all") {
       // No extra condition
@@ -5004,11 +5013,21 @@ exports.myshortcuts = async function (req, res) {
   try {
     sequelize = await dbname(req, req.headers.compcode);
     const usercode = req.body.usercode;
-    const selectedOptions = req.body.selectedOptions;
-
-    const formattedData = Object.entries(selectedOptions).map(
-      ([shortcut, url]) => [usercode, shortcut, url]
+    const selectedOptions = req.body.selectedOptions || {};
+    const isHrSetu = Boolean(
+      req.body.isHrSetu === true ||
+      req.body.isHrSetu === "true" ||
+      req.body.isHrSetu === 1 ||
+      String(req.body.appType || req.body.source || "").toLowerCase() === "hrsetu"
     );
+    const targetCol = isHrSetu ? "url2" : "url";
+
+    const entries = Object.entries(selectedOptions);
+    if (entries.length === 0) {
+      return res.json({ success: true, message: "Shortcuts saved successfully" });
+    }
+
+    const formattedData = entries.map(([shortcut, url]) => [usercode, shortcut, url]);
 
     const valuesPlaceholder = formattedData.map(() => "(?, ?, ?)").join(", ");
     const values = formattedData.flat(); // Flatten the array for query replacements
@@ -5019,9 +5038,9 @@ exports.myshortcuts = async function (req, res) {
       AS source (usercode, shortcut, url)
       ON target.usercode = source.usercode AND target.shortcut = source.shortcut
       WHEN MATCHED THEN 
-        UPDATE SET target.url = source.url
+        UPDATE SET target.${targetCol} = source.url
       WHEN NOT MATCHED THEN 
-        INSERT (usercode, shortcut, url) VALUES (source.usercode, source.shortcut, source.url);
+        INSERT (usercode, shortcut, ${targetCol}) VALUES (source.usercode, source.shortcut, source.url);
     `;
 
     await sequelize.query(sql, { replacements: values });
@@ -5031,7 +5050,9 @@ exports.myshortcuts = async function (req, res) {
     console.error("Database error:", error);
     res.status(500).json({ success: false, message: "Database error" });
   } finally {
-    await sequelize.close();
+    if (sequelize) {
+      await sequelize.close();
+    }
   }
 };
 
@@ -5040,9 +5061,16 @@ exports.getMyShortcuts = async function (req, res) {
   try {
     sequelize = await dbname(req, req.headers.compcode);
     const usercode = req.body.usercode; // Get usercode from request
+    const isHrSetu = Boolean(
+      req.body.isHrSetu === true ||
+      req.body.isHrSetu === "true" ||
+      req.body.isHrSetu === 1 ||
+      String(req.body.appType || req.body.source || "").toLowerCase() === "hrsetu"
+    );
+
     const sql = `
-      SELECT shortcut, url 
-      FROM user_shortcuts 
+      SELECT shortcut, url, url2
+      FROM user_shortcuts
       WHERE usercode = ?;
     `;
 
@@ -5053,15 +5081,21 @@ exports.getMyShortcuts = async function (req, res) {
 
     // Convert array to object format like { shortcut1: url1, shortcut2: url2 }
     const shortcuts = results.reduce((acc, row) => {
-      acc[row.shortcut] = row.url;
+      const selectedUrl = isHrSetu ? row.url2 : row.url;
+      if (selectedUrl) {
+        acc[row.shortcut] = selectedUrl;
+      }
       return acc;
     }, {});
+
     res.json(shortcuts);
   } catch (error) {
     console.error("Database error:", error);
     res.status(500).json({ success: false, message: "Database error" });
   } finally {
-    await sequelize.close();
+    if (sequelize) {
+      await sequelize.close();
+    }
   }
 };
 
@@ -7665,9 +7699,9 @@ exports.getUserAppliedRoles = async function (req, res) {
 
 exports.ModuleInformationView = async function (req, res) {
   const sequelize = await dbname(req, "DBCON");
-  console.log(req.body,"llllll")
+  console.log(req.body, "llllll")
 
-  try { 
+  try {
 
     const query = `SELECT * FROM  DB_CON`;
 

@@ -12,12 +12,14 @@ const authenticateUser = (req, res, next) => {
     req.path === "/fetchAllpaths" ||
     req.path === "/upload-photo" ||
     req.path === "/upload-photo-compress" ||
+    req.path === "/meta/followup-reminder"||
     req.path.startsWith("/s/") ||
     req.path === "/delete-file" ||
     req.path.includes("/panAndAdharApi/digilocker/callback/") || 
     req.path.includes("/quotation/streamRecording/") || 
     req.path.includes("/quotation/callWebhook") || 
-    req.path.startsWith("/scheduler/run")
+    req.path.startsWith("/scheduler/run") ||
+    req.path.startsWith("/test-cron")
   ) {
     return next();
   }

@@ -165,6 +165,10 @@ const _Insu_Entry = function (sequelize, DataTypes) {
         type: DataTypes.STRING(50),
         allowNull: true,
       },
+      OD_PREMIUM: {
+        type: DataTypes.STRING(50),
+        allowNull: true,
+      },
       Favour_Of: {
         type: DataTypes.STRING(30),
         allowNull: true,
@@ -323,6 +327,7 @@ const insuEntrySchema = Joi.object({
   Cheque_Date: Joi.date().iso().allow('', null).optional(),
   Bank_Name: Joi.string().max(50).allow('', null).optional(),
   Mode_Of_Payment: Joi.string().max(50).allow('', null).optional(),
+  OD_PREMIUM: Joi.alternatives().try(Joi.string().max(50), Joi.number()).allow('', null).optional(),
   Favour_Of: Joi.string().max(30).allow('', null).optional(),
   Coupon_No: Joi.string().max(30).allow('', null).optional(),
   Last_Expiry_date: Joi.date().iso().allow('', null).optional(),
