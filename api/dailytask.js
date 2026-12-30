@@ -34,6 +34,8 @@ router.post('/rejectTravelExpense', dailytask.rejectTravelExpense);
 router.get('/getManagerTeamEmployees', dailytask.getManagerTeamEmployees);
 router.post('/getManagerEmployeeTasks', dailytask.getManagerEmployeeTasks);
 router.post('/assignTaskByManager', dailytask.assignTaskByManager);
+router.post('/getEmployeePMSSummary', dailytask.getEmployeePMSSummary);
+router.post('/savePMSReview', dailytask.savePMSReview);
 
 module.exports = router;
 

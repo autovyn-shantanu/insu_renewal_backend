@@ -2360,6 +2360,277 @@ exports.assignTaskByManager = async function (req, res) {
   }
 };
 
+// 23. Get Employee PMS Summary (Tasks + Attendance + 4 Allowed Leaves + Comp Off + Saved Review)
+exports.getEmployeePMSSummary = async function (req, res) {
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+
+    const Month = Number(req.body.Month || req.query.Month);
+    const Year = Number(req.body.Year || req.query.Year);
+    const Manager_Code = emptyToNull(req.body.Manager_Code || req.query.Manager_Code);
+    const Emp_Code = emptyToNull(req.body.Emp_Code || req.query.Emp_Code);
+
+    if (!Month || !Year || Month < 1 || Month > 12) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Valid Month (1-12) and Year are mandatory",
+      });
+    }
+
+    const totalDaysInMonth = new Date(Year, Month, 0).getDate();
+    const effectiveWorkingDays = Math.max(1, totalDaysInMonth - 4);
+    const startDate = `${Year}-${String(Month).padStart(2, "0")}-01`;
+    const nextMonthYear = Month === 12 ? Year + 1 : Year;
+    const nextMonth = Month === 12 ? 1 : Month + 1;
+    const endDate = `${nextMonthYear}-${String(nextMonth).padStart(2, "0")}-01`;
+
+    const conditions = ["ISNULL(EM.Export_Type, 1) < 3"];
+    const replacements = { Month, Year, startDate, endDate };
+
+    if (Manager_Code) {
+      conditions.push(`EM.EMPCODE IN (
+        SELECT DISTINCT AM.EMPCODE
+        FROM Approval_Matrix AM
+        WHERE AM.approver1_A = :Manager_Code
+          AND AM.module_code = 'Travel_Advance'
+      )`);
+      replacements.Manager_Code = Manager_Code;
+    }
+
+    if (Emp_Code) {
+      conditions.push("EM.EMPCODE = :Emp_Code");
+      replacements.Emp_Code = Emp_Code;
+    }
+
+    const rows = await sequelize.query(
+      `SELECT EM.EMPCODE AS Emp_Code,
+              CONCAT(EM.EMPFIRSTNAME, ' ', ISNULL(EM.EMPLASTNAME, '')) AS Emp_Name,
+              EM.EMPLOYEEDESIGNATION AS Designation,
+              ISNULL(T.Total_Tasks, 0) AS Total_Tasks,
+              ISNULL(T.Completed_Tasks, 0) AS Completed_Tasks,
+              ISNULL(T.In_Progress_Tasks, 0) AS In_Progress_Tasks,
+              ISNULL(T.Pending_Tasks, 0) AS Pending_Tasks,
+              ISNULL(A.Present_Days, 0) AS Present_Days,
+              ISNULL(A.WO_Days, 0) AS WO_Days,
+              PR.UTD AS Review_UTD,
+              PR.Manager_Rating,
+              PR.Manager_Remarks,
+              ISNULL(PR.Status, 'Pending Review') AS Review_Status
+       FROM EMPLOYEEMASTER EM
+       LEFT JOIN (
+         SELECT dt.Emp_Code COLLATE database_default AS Emp_Code,
+                COUNT(*) AS Total_Tasks,
+                SUM(CASE WHEN dt.Completion_Status = 'Yes' THEN 1 ELSE 0 END) AS Completed_Tasks,
+                SUM(CASE WHEN dt.Completion_Status = 'Partially Completed' THEN 1 ELSE 0 END) AS In_Progress_Tasks,
+                SUM(CASE WHEN dt.Completion_Status = 'No' OR dt.Completion_Status IS NULL THEN 1 ELSE 0 END) AS Pending_Tasks
+         FROM dbo.Emp_Daily_Tasks dt
+         WHERE dt.Task_Date >= :startDate
+           AND dt.Task_Date < :endDate
+         GROUP BY dt.Emp_Code COLLATE database_default
+       ) T
+         ON T.Emp_Code = EM.EMPCODE COLLATE database_default
+       LEFT JOIN (
+         SELECT LTRIM(RTRIM(att.Emp_Code)) COLLATE database_default AS Emp_Code,
+                SUM(ISNULL(att.presentvalue, 0)) AS Present_Days,
+                SUM(CASE WHEN UPPER(LTRIM(RTRIM(att.status))) = 'WO' THEN 1 ELSE 0 END) AS WO_Days
+         FROM dbo.attendancetable att
+         WHERE att.dateoffice >= :startDate
+           AND att.dateoffice < :endDate
+         GROUP BY LTRIM(RTRIM(att.Emp_Code)) COLLATE database_default
+       ) A
+         ON A.Emp_Code = EM.EMPCODE COLLATE database_default
+       LEFT JOIN dbo.Emp_PMS_Review PR
+         ON PR.Emp_Code COLLATE database_default = EM.EMPCODE COLLATE database_default
+        AND PR.Review_Month = :Month
+        AND PR.Review_Year = :Year
+       WHERE ${conditions.join(" AND ")}
+       ORDER BY Emp_Name ASC`,
+      {
+        replacements,
+        type: QueryTypes.SELECT,
+      }
+    );
+
+    const result = rows.map((r) => {
+      const totalTasks = Number(r.Total_Tasks || 0);
+      const completed = Number(r.Completed_Tasks || 0);
+      const inProgress = Number(r.In_Progress_Tasks || 0);
+      const presentDays = Number(r.Present_Days || 0);
+
+      const taskScore =
+        totalTasks > 0
+          ? Number((((completed + 0.5 * inProgress) / totalTasks) * 100).toFixed(2))
+          : 0;
+      const attendanceScore = Number(
+        Math.min(100, (presentDays / effectiveWorkingDays) * 100).toFixed(2)
+      );
+      const compOffDays = Number(
+        Math.max(0, presentDays - effectiveWorkingDays).toFixed(2)
+      );
+      const finalScore = Number(
+        (taskScore * 0.5 + attendanceScore * 0.5).toFixed(2));
+
+      let grade = "C";
+      if (finalScore >= 90) grade = "A+";
+      else if (finalScore >= 75) grade = "A";
+      else if (finalScore >= 60) grade = "B";
+
+      return {
+        ...r,
+        Effective_Working_Days: effectiveWorkingDays,
+        Task_Score: taskScore,
+        Attendance_Score: attendanceScore,
+        Comp_Off_Days: compOffDays,
+        Final_Score: finalScore,
+        Grade: grade,
+      };
+    });
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Result: result,
+    });
+  } catch (e) {
+    console.error("getEmployeePMSSummary error:", e);
+    return res.status(500).send({
+      Status: false,
+      Message: e.message || "Error fetching employee PMS summary",
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+// 24. Save / Finalize Monthly PMS Review in dbo.Emp_PMS_Review
+exports.savePMSReview = async function (req, res) {
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+
+    const Emp_Code = emptyToNull(req.body.Emp_Code);
+    const Review_Month = Number(req.body.Review_Month);
+    const Review_Year = Number(req.body.Review_Year);
+    const Manager_Code = emptyToNull(req.body.Manager_Code);
+    const Manager_Rating =
+      req.body.Manager_Rating !== undefined && req.body.Manager_Rating !== null && req.body.Manager_Rating !== ""
+        ? Number(req.body.Manager_Rating)
+        : null;
+    const Manager_Remarks = emptyToNull(req.body.Manager_Remarks);
+    const Status = emptyToNull(req.body.Status) === "Finalized" ? "Finalized" : "Draft";
+    const Created_By = emptyToNull(req.body.Created_By) || Manager_Code;
+
+    if (!Emp_Code || !Review_Month || !Review_Year || !Manager_Code) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Emp_Code, Review_Month, Review_Year, and Manager_Code are mandatory",
+      });
+    }
+
+    const [existing] = await sequelize.query(
+      `SELECT UTD, Status
+       FROM dbo.Emp_PMS_Review
+       WHERE Emp_Code = :Emp_Code
+         AND Review_Month = :Review_Month
+         AND Review_Year = :Review_Year`,
+      {
+        replacements: { Emp_Code, Review_Month, Review_Year },
+        type: QueryTypes.SELECT,
+      }
+    );
+
+    if (existing && existing.Status === "Finalized") {
+      return res.status(400).send({
+        Status: false,
+        Message: "PMS Review for this month is already Finalized and locked",
+      });
+    }
+
+    const payload = {
+      Emp_Code,
+      Review_Month,
+      Review_Year,
+      Total_Tasks: Number(req.body.Total_Tasks || 0),
+      Completed_Tasks: Number(req.body.Completed_Tasks || 0),
+      In_Progress_Tasks: Number(req.body.In_Progress_Tasks || 0),
+      Pending_Tasks: Number(req.body.Pending_Tasks || 0),
+      Task_Score: Number(req.body.Task_Score || 0),
+      Present_Days: Number(req.body.Present_Days || 0),
+      Effective_Working_Days: Number(req.body.Effective_Working_Days || 0),
+      WO_Days: Number(req.body.WO_Days || 0),
+      Comp_Off_Days: Number(req.body.Comp_Off_Days || 0),
+      Attendance_Score: Number(req.body.Attendance_Score || 0),
+      Final_Score: Number(req.body.Final_Score || 0),
+      Grade: emptyToNull(req.body.Grade) || "C",
+      Manager_Code,
+      Manager_Rating,
+      Manager_Remarks,
+      Status,
+      Created_By,
+    };
+
+    if (existing) {
+      await sequelize.query(
+        `UPDATE dbo.Emp_PMS_Review
+         SET Total_Tasks = :Total_Tasks,
+             Completed_Tasks = :Completed_Tasks,
+             In_Progress_Tasks = :In_Progress_Tasks,
+             Pending_Tasks = :Pending_Tasks,
+             Task_Score = :Task_Score,
+             Present_Days = :Present_Days,
+             Effective_Working_Days = :Effective_Working_Days,
+             WO_Days = :WO_Days,
+             Comp_Off_Days = :Comp_Off_Days,
+             Attendance_Score = :Attendance_Score,
+             Final_Score = :Final_Score,
+             Grade = :Grade,
+             Manager_Code = :Manager_Code,
+             Manager_Rating = :Manager_Rating,
+             Manager_Remarks = :Manager_Remarks,
+             Status = :Status
+         WHERE UTD = :UTD`,
+        {
+          replacements: { ...payload, UTD: existing.UTD },
+          type: QueryTypes.UPDATE,
+        }
+      );
+    } else {
+      await sequelize.query(
+        `INSERT INTO dbo.Emp_PMS_Review
+          (Emp_Code, Review_Month, Review_Year, Total_Tasks, Completed_Tasks, In_Progress_Tasks, Pending_Tasks,
+           Task_Score, Present_Days, Effective_Working_Days, WO_Days, Comp_Off_Days, Attendance_Score,
+           Final_Score, Grade, Manager_Code, Manager_Rating, Manager_Remarks, Status, Created_By, CREATED_AT)
+         VALUES
+          (:Emp_Code, :Review_Month, :Review_Year, :Total_Tasks, :Completed_Tasks, :In_Progress_Tasks, :Pending_Tasks,
+           :Task_Score, :Present_Days, :Effective_Working_Days, :WO_Days, :Comp_Off_Days, :Attendance_Score,
+           :Final_Score, :Grade, :Manager_Code, :Manager_Rating, :Manager_Remarks, :Status, :Created_By, GETDATE())`,
+        {
+          replacements: payload,
+          type: QueryTypes.INSERT,
+        }
+      );
+    }
+
+    return res.status(200).send({
+      Status: true,
+      Message: Status === "Finalized" ? "PMS Review Finalized Successfully" : "PMS Review Saved as Draft",
+    });
+  } catch (e) {
+    console.error("savePMSReview error:", e);
+    return res.status(500).send({
+      Status: false,
+      Message: e.message || "Error saving PMS review",
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
 
 
 
