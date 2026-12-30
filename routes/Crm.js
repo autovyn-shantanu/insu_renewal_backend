@@ -11002,6 +11002,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
     Continuous_Max,
     is_carry,
     dis_back_date,
+    auto_approve,
     App_Type,
   } = BodyData;
 
@@ -11336,6 +11337,14 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
         ? dis_back_date
         : null;
 
+    const autoApprove =
+      auto_approve === 1 ||
+        auto_approve === "1" ||
+        auto_approve === true ||
+        String(auto_approve).toLowerCase() === "true"
+        ? 1
+        : 0;
+
     if (existingRecord) {
       if (Number(existingRecord.Export_Type) === 33) {
         console.log("Deactivated record found for Misc_Code:", targetMiscCode, ". Reactivating with new values...");
@@ -11358,6 +11367,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
             Continuous_Max = :Continuous_Max,
             is_carry = :is_carry,
             dis_back_date = :dis_back_date,
+            auto_approve = :auto_approve,
             Export_Type = :Export_Type
           WHERE
             Misc_Type = :Misc_Type
@@ -11382,6 +11392,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
               Continuous_Max: continuousMax,
               is_carry: isCarry,
               dis_back_date: disBackDate,
+              auto_approve: autoApprove,
               Export_Type: Export_Type,
               Loc_Code: Number(Loc_Code),
             },
@@ -11445,6 +11456,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
         Continuous_Max,
         is_carry,
         dis_back_date,
+        auto_approve,
         Export_Type,
         ServerId,
         Loc_code
@@ -11467,6 +11479,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
         :Continuous_Max,
         :is_carry,
         :dis_back_date,
+        :auto_approve,
         :Export_Type,
         1,
         :Loc_code
@@ -11490,6 +11503,7 @@ exports.insertLeaveMispunchPolicy = async function (req, res) {
           Continuous_Max: continuousMax,
           is_carry: isCarry,
           dis_back_date: disBackDate,
+          auto_approve: autoApprove,
           Export_Type: Export_Type,
           Loc_code: Number(Loc_Code),
         },
@@ -11623,6 +11637,7 @@ exports.updateLeaveMispunchPolicy = async function (req, res) {
     Continuous_Max,
     is_carry,
     dis_back_date,
+    auto_approve,
     App_Type,
   } = BodyData;
 
@@ -11850,6 +11865,14 @@ exports.updateLeaveMispunchPolicy = async function (req, res) {
         ? dis_back_date
         : null;
 
+    const autoApprove =
+      auto_approve === 1 ||
+        auto_approve === "1" ||
+        auto_approve === true ||
+        String(auto_approve).toLowerCase() === "true"
+        ? 1
+        : 0;
+
     // -------------------------------------------------------
     // UPDATE
     // Same Misc_Code is updated, no new Misc_Code generated
@@ -11873,6 +11896,7 @@ exports.updateLeaveMispunchPolicy = async function (req, res) {
       Continuous_Max: continuousMax,
       is_carry: isCarry,
       dis_back_date: disBackDate,
+      auto_approve: autoApprove,
       Export_Type: Export_Type,
       Loc_code: Number(Loc_Code),
     };
@@ -11900,6 +11924,7 @@ exports.updateLeaveMispunchPolicy = async function (req, res) {
         Continuous_Max = :Continuous_Max,
         is_carry = :is_carry,
         dis_back_date = :dis_back_date,
+        auto_approve = :auto_approve,
         Export_Type = :Export_Type,
         Loc_code = :Loc_code
       ${whereClause}
@@ -11999,6 +12024,7 @@ exports.getLeaveMispunchPolicies = async function (req, res) {
         M.Continuous_Max,
         M.is_carry,
         M.dis_back_date,
+        M.auto_approve,
         M.Export_Type,
         M.Loc_code,
         (SELECT TOP 1 Godw_Name FROM Godown_Mst WHERE Godw_Code = M.Loc_code) AS Loc_Name
@@ -14253,3 +14279,619 @@ exports.viewImportedItems = async function (req, res) {
     }
   }
 };
+
+// Download Sample Excel for Toyota Vehicle Matching Raw Data (44 columns)
+exports.downloadToyotaMatchingSample = async function (req, res) {
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Matching Data Report");
+
+    const headers = [
+      "Category",
+      "RSBU",
+      "Dealer Group",
+      "Dealer Group Name",
+      "Dealer",
+      "Dealer Outlet Name",
+      "Dealer State",
+      "Dealer City",
+      "Model",
+      "Suffix",
+      "E.Color",
+      "Vehicle Dealer Code",
+      "VIN no",
+      "Assignment date",
+      "WDDP date",
+      "Yardout date",
+      "Arrival date",
+      "Stk Ageing",
+      "CO Number / Quantity",
+      "Customer name",
+      "Contact no",
+      "Booking date",
+      "Required date",
+      "CO Ageing",
+      "Match date",
+      "Finance Status",
+      "Stock Status",
+      "Intitial Likely Delivery ToDate",
+      "Latest Likely Delivery ToDate",
+      "Status of Delivery (Late/Early/Ontime)",
+      "Latest Reason for Late/Early",
+      "Latest Followup Remarks",
+      "NEXT FOLLOW UP DATE",
+      "Team Leader",
+      "Sales Officer",
+      "Deposit",
+      "ORDER ID",
+      "ALLOCATION / VIN NO",
+      "ALLOC DT",
+      "ETD",
+      "ETA",
+      "DISPATCH DT",
+      "ARRIVAL DT",
+      "WAITING PERIOD",
+    ];
+
+    const headerRow = ws.addRow(headers);
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF193A69" },
+      };
+      cell.alignment = { vertical: "middle", horizontal: "center" };
+      cell.border = {
+        top: { style: "thin" },
+        left: { style: "thin" },
+        bottom: { style: "thin" },
+        right: { style: "thin" },
+      };
+    });
+    headerRow.height = 24;
+
+    ws.addRow([
+      "Unmatched Stock",
+      "NORTH 2",
+      "GR431",
+      "PRIDE TOYOTA",
+      "NO05A",
+      "PRIDE TOYOTA NOIDA 1S",
+      "UTTAR PRADESH",
+      "NOIDA",
+      "D22",
+      "D22BA",
+      "ZHJ",
+      "NO05A",
+      "MBJUYML1STH236396",
+      "05/11/2026",
+      "05-NOV-26",
+      "26-NOV-26",
+      "05-DEC-26",
+      "10.0",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "Late",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
+
+    ws.addRow([
+      "Unmatched Customer Orders",
+      "NORTH 2",
+      "GR431",
+      "PRIDE TOYOTA",
+      "NO05A",
+      "PRIDE TOYOTA NOIDA 1S",
+      "UTTAR PRADESH",
+      "NOIDA",
+      "D22",
+      "D22U4",
+      "ZAM",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "ORD260000013",
+      "ARUN RATHORE",
+      "9254272603",
+      "29-NOV-26",
+      "12-FEB-27",
+      "7.0",
+      "",
+      "Booking",
+      "Hold Allocation",
+      "12-FEB-27",
+      "12-FEB-27",
+      "Early",
+      "Others",
+      "",
+      "15-JAN-27",
+      "",
+      "JAY KHARI JAY",
+      "25000.0",
+      "9497523",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
+
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    ws.columns.forEach((col, idx) => {
+      const title = headers[idx] || "";
+      col.width = Math.max(title.length + 6, 16);
+    });
+
+    const buffer = await wb.xlsx.writeBuffer();
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="Toyota_Matching_Sample.xlsx"'
+    );
+    return res.status(200).send(Buffer.from(buffer));
+  } catch (error) {
+    console.error("downloadToyotaMatchingSample error:", error);
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to generate sample Excel",
+      Error: error.message,
+    });
+  }
+};
+
+// Import Toyota Vehicle Matching Raw Data from Excel / CSV
+exports.importToyotaMatchingExcel = async function (req, res) {
+  const excelFile =
+    req.files?.["excel"]?.[0] ||
+    req.files?.["file"]?.[0] ||
+    req.file ||
+    (Array.isArray(req.files) ? req.files[0] : null);
+
+  if (!excelFile) {
+    return res.status(400).send({
+      Status: false,
+      Message: "No file uploaded. Please upload an Excel/CSV file.",
+    });
+  }
+
+  let sequelize;
+  let t;
+
+  try {
+    const workbook = xlsx.read(excelFile.buffer, {
+      type: "buffer",
+      cellDates: false,
+    });
+
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Worksheet not found in uploaded file",
+      });
+    }
+
+    const rows2D = xlsx.utils.sheet_to_json(sheet, {
+      header: 1,
+      defval: "",
+      raw: false,
+    });
+
+    if (!Array.isArray(rows2D) || rows2D.length === 0) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Uploaded file is empty",
+      });
+    }
+
+    const normalizeHeader = (val) =>
+      String(val || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
+    // Auto-detect header row (supports both Sample Row 1 and CTDMS Report Row 6)
+    let headerRowIndex = -1;
+    const scanLimit = Math.min(rows2D.length, 25);
+    for (let r = 0; r < scanLimit; r++) {
+      const normalized = (rows2D[r] || []).map(normalizeHeader);
+      if (
+        normalized.includes("category") &&
+        (normalized.includes("rsbu") || normalized.includes("vin no") || normalized.includes("dealer"))
+      ) {
+        headerRowIndex = r;
+        break;
+      }
+    }
+
+    if (headerRowIndex === -1) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Valid header row (Category, RSBU, VIN no, etc.) not found in uploaded file",
+      });
+    }
+
+    const headerRow = rows2D[headerRowIndex] || [];
+    const colIndexMap = {};
+    headerRow.forEach((h, idx) => {
+      const key = normalizeHeader(h);
+      if (key && colIndexMap[key] === undefined) {
+        colIndexMap[key] = idx;
+      }
+    });
+
+    const getCell = (row, headerAliases, maxLen) => {
+      const aliases = Array.isArray(headerAliases) ? headerAliases : [headerAliases];
+      for (const alias of aliases) {
+        const idx = colIndexMap[normalizeHeader(alias)];
+        if (idx !== undefined && idx < row.length) {
+          const raw = row[idx];
+          if (raw === undefined || raw === null) return null;
+          const str = String(raw).trim();
+          if (str === "") return null;
+          return maxLen ? str.slice(0, maxLen) : str;
+        }
+      }
+      return null;
+    };
+
+    const dataRows = [];
+    const erroredRows = [];
+    let skippedCount = 0;
+
+    for (let r = headerRowIndex + 1; r < rows2D.length; r++) {
+      const row = rows2D[r] || [];
+      const excelRowNum = r + 1;
+      const hasAnyValue = row.some((cell) => String(cell || "").trim() !== "");
+      if (!hasAnyValue) {
+        skippedCount++;
+        continue;
+      }
+
+      const categoryVal = getCell(row, "Category", 100);
+      const isFooterRow =
+        !categoryVal &&
+        row.some((cell) => /^created\s*by\s*:/i.test(String(cell || "").trim()));
+
+      const mappedRow = {
+        Category: categoryVal,
+        RSBU: getCell(row, "RSBU", 100),
+        Dealer_Group: getCell(row, "Dealer Group", 50),
+        Dealer_Group_Name: getCell(row, "Dealer Group Name", 150),
+        Dealer: getCell(row, "Dealer", 50),
+        Dealer_Outlet_Name: getCell(row, "Dealer Outlet Name", 200),
+        Dealer_State: getCell(row, "Dealer State", 100),
+        Dealer_City: getCell(row, "Dealer City", 100),
+        Model: getCell(row, "Model", 50),
+        Suffix: getCell(row, "Suffix", 50),
+        E_Color: getCell(row, "E.Color", 50),
+        Vehicle_Dealer_Code: getCell(row, "Vehicle Dealer Code", 50),
+        VIN_No: getCell(row, "VIN no", 100),
+        Assignment_Date: getCell(row, "Assignment date", 50),
+        WDDP_Date: getCell(row, "WDDP date", 50),
+        Yardout_Date: getCell(row, "Yardout date", 50),
+        Arrival_Date: getCell(row, "Arrival date", 50),
+        Stk_Ageing: getCell(row, "Stk Ageing", 50),
+        CO_Number_Quantity: getCell(row, "CO Number / Quantity", 100),
+        Customer_Name: getCell(row, "Customer name", 200),
+        Contact_No: getCell(row, "Contact no", 50),
+        Booking_Date: getCell(row, "Booking date", 50),
+        Required_Date: getCell(row, "Required date", 50),
+        CO_Ageing: getCell(row, "CO Ageing", 50),
+        Match_Date: getCell(row, "Match date", 50),
+        Finance_Status: getCell(row, "Finance Status", 100),
+        Stock_Status: getCell(row, "Stock Status", 100),
+        Intitial_Likely_Delivery_ToDate: getCell(row, "Intitial Likely Delivery ToDate", 50),
+        Latest_Likely_Delivery_ToDate: getCell(row, "Latest Likely Delivery ToDate", 50),
+        Status_of_Delivery: getCell(
+          row,
+          ["Status of Delivery (Late/Early/Ontime)", "Status of Delivery"],
+          50
+        ),
+        Latest_Reason_for_Late_Early: getCell(row, "Latest Reason for Late/Early", 500),
+        Latest_Followup_Remarks: getCell(row, "Latest Followup Remarks", 1000),
+        Next_Followup_Date: getCell(row, "NEXT FOLLOW UP DATE", 50),
+        Team_Leader: getCell(row, "Team Leader", 150),
+        Sales_Officer: getCell(row, "Sales Officer", 150),
+        Deposit: getCell(row, "Deposit", 50),
+        ORDER_ID: getCell(row, "ORDER ID", 100),
+        ALLOCATION_VIN_NO: getCell(row, "ALLOCATION / VIN NO", 100),
+        ALLOC_DT: getCell(row, "ALLOC DT", 50),
+        ETD: getCell(row, "ETD", 50),
+        ETA: getCell(row, "ETA", 50),
+        DISPATCH_DT: getCell(row, "DISPATCH DT", 50),
+        ARRIVAL_DT: getCell(row, "ARRIVAL DT", 50),
+        WAITING_PERIOD: getCell(row, "WAITING PERIOD", 50),
+      };
+
+      if (isFooterRow) {
+        skippedCount++;
+        erroredRows.push({
+          UTD: erroredRows.length + 1,
+          Excel_Row: excelRowNum,
+          rejectionReasons: "Footer row (Created By) skipped",
+          ...mappedRow,
+        });
+        continue;
+      }
+
+      if (!categoryVal) {
+        skippedCount++;
+        erroredRows.push({
+          UTD: erroredRows.length + 1,
+          Excel_Row: excelRowNum,
+          rejectionReasons: "Category is missing",
+          ...mappedRow,
+        });
+        continue;
+      }
+
+      dataRows.push({
+        Excel_Row: excelRowNum,
+        ...mappedRow,
+      });
+    }
+
+    if (dataRows.length === 0) {
+      return res.status(400).send({
+        Status: false,
+        Message: "No valid data rows found in uploaded file",
+        ErroredData: erroredRows,
+      });
+    }
+
+    sequelize = await dbname(req, req.headers.compcode);
+    t = await sequelize.transaction();
+
+    await sequelize.query(
+      `UPDATE dbo.Toyota_Vh_Matching_Raw_Data
+       SET Export_Type = 33
+       WHERE ISNULL(Export_Type, 1) < 3`,
+      { transaction: t }
+    );
+
+    const insertSql = `
+      INSERT INTO dbo.Toyota_Vh_Matching_Raw_Data (
+        Category, RSBU, Dealer_Group, Dealer_Group_Name, Dealer,
+        Dealer_Outlet_Name, Dealer_State, Dealer_City, Model, Suffix,
+        E_Color, Vehicle_Dealer_Code, VIN_No, Assignment_Date, WDDP_Date,
+        Yardout_Date, Arrival_Date, Stk_Ageing, CO_Number_Quantity, Customer_Name,
+        Contact_No, Booking_Date, Required_Date, CO_Ageing, Match_Date,
+        Finance_Status, Stock_Status, Intitial_Likely_Delivery_ToDate, Latest_Likely_Delivery_ToDate, Status_of_Delivery,
+        Latest_Reason_for_Late_Early, Latest_Followup_Remarks, Next_Followup_Date, Team_Leader, Sales_Officer,
+        Deposit, ORDER_ID, ALLOCATION_VIN_NO, ALLOC_DT, ETD,
+        ETA, DISPATCH_DT, ARRIVAL_DT, WAITING_PERIOD, Export_Type
+      ) VALUES (
+        :Category, :RSBU, :Dealer_Group, :Dealer_Group_Name, :Dealer,
+        :Dealer_Outlet_Name, :Dealer_State, :Dealer_City, :Model, :Suffix,
+        :E_Color, :Vehicle_Dealer_Code, :VIN_No, :Assignment_Date, :WDDP_Date,
+        :Yardout_Date, :Arrival_Date, :Stk_Ageing, :CO_Number_Quantity, :Customer_Name,
+        :Contact_No, :Booking_Date, :Required_Date, :CO_Ageing, :Match_Date,
+        :Finance_Status, :Stock_Status, :Intitial_Likely_Delivery_ToDate, :Latest_Likely_Delivery_ToDate, :Status_of_Delivery,
+        :Latest_Reason_for_Late_Early, :Latest_Followup_Remarks, :Next_Followup_Date, :Team_Leader, :Sales_Officer,
+        :Deposit, :ORDER_ID, :ALLOCATION_VIN_NO, :ALLOC_DT, :ETD,
+        :ETA, :DISPATCH_DT, :ARRIVAL_DT, :WAITING_PERIOD, 1
+      )
+    `;
+
+    const correctRows = [];
+    for (let i = 0; i < dataRows.length; i++) {
+      const { Excel_Row, ...dbParams } = dataRows[i];
+      await sequelize.query(insertSql, {
+        replacements: dbParams,
+        type: sequelize.QueryTypes.INSERT,
+        transaction: t,
+      });
+      correctRows.push({
+        UTD: i + 1,
+        Excel_Row,
+        ...dbParams,
+      });
+    }
+
+    await t.commit();
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Toyota Matching Data Imported Successfully",
+      InsertedCount: correctRows.length,
+      SkippedCount: skippedCount,
+      CorrectData: correctRows,
+      ErroredData: erroredRows,
+    });
+  } catch (error) {
+    console.error("importToyotaMatchingExcel error:", error);
+    if (t && !t.finished) await t.rollback();
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to import Toyota Matching Excel",
+      Error: error.message,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+// View Toyota Vehicle Matching Raw Data (supports GET & POST with optional filters)
+exports.viewToyotaMatchingData = async function (req, res) {
+  let sequelize;
+  try {
+    sequelize = await dbname(req, req.headers.compcode);
+
+    const source = req.method === "GET" ? req.query || {} : req.body || {};
+    const cleanParam = (val) => {
+      if (val === undefined || val === null) return null;
+      const str = String(val).trim();
+      return str === "" || str.toUpperCase() === "ALL" ? null : str;
+    };
+
+    const category = cleanParam(source.Category);
+    const model = cleanParam(source.Model);
+    const dealer = cleanParam(source.Dealer);
+    const statusOfDelivery = cleanParam(source.Status_of_Delivery);
+    const search = cleanParam(source.search);
+    const dateFrom = cleanParam(source.dateFrom || source.DateFrom || source.fromDate);
+    const dateTo = cleanParam(source.dateTo || source.DateTo || source.toDate);
+
+    if (dateFrom && !/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Invalid dateFrom format. Use YYYY-MM-DD",
+      });
+    }
+    if (dateTo && !/^\d{4}-\d{2}-\d{2}$/.test(dateTo)) {
+      return res.status(400).send({
+        Status: false,
+        Message: "Invalid dateTo format. Use YYYY-MM-DD",
+      });
+    }
+
+    const whereParts = ["1 = 1"];
+    const replacements = {};
+
+    if (category) {
+      whereParts.push("Category = :Category");
+      replacements.Category = category;
+    }
+    if (model) {
+      whereParts.push("Model = :Model");
+      replacements.Model = model;
+    }
+    if (dealer) {
+      whereParts.push("Dealer = :Dealer");
+      replacements.Dealer = dealer;
+    }
+    if (statusOfDelivery) {
+      whereParts.push("Status_of_Delivery = :Status_of_Delivery");
+      replacements.Status_of_Delivery = statusOfDelivery;
+    }
+    if (dateFrom) {
+      whereParts.push("CAST(CREATED_AT AS DATE) >= :dateFrom");
+      replacements.dateFrom = dateFrom;
+    }
+    if (dateTo) {
+      whereParts.push("CAST(CREATED_AT AS DATE) <= :dateTo");
+      replacements.dateTo = dateTo;
+    }
+    if (search) {
+      whereParts.push(
+        `(VIN_No LIKE :search OR Customer_Name LIKE :search OR CO_Number_Quantity LIKE :search OR ORDER_ID LIKE :search OR Contact_No LIKE :search)`
+      );
+      replacements.search = `%${search}%`;
+    }
+
+    const rows = await sequelize.query(
+      `SELECT
+        UTD,
+        Category,
+        RSBU,
+        Dealer_Group,
+        Dealer_Group_Name,
+        Dealer,
+        Dealer_Outlet_Name,
+        Dealer_State,
+        Dealer_City,
+        Model,
+        Suffix,
+        E_Color,
+        Vehicle_Dealer_Code,
+        VIN_No,
+        Assignment_Date,
+        WDDP_Date,
+        Yardout_Date,
+        Arrival_Date,
+        Stk_Ageing,
+        CO_Number_Quantity,
+        Customer_Name,
+        Contact_No,
+        Booking_Date,
+        Required_Date,
+        CO_Ageing,
+        Match_Date,
+        Finance_Status,
+        Stock_Status,
+        Intitial_Likely_Delivery_ToDate,
+        Latest_Likely_Delivery_ToDate,
+        Status_of_Delivery,
+        Latest_Reason_for_Late_Early,
+        Latest_Followup_Remarks,
+        Next_Followup_Date,
+        Team_Leader,
+        Sales_Officer,
+        Deposit,
+        ORDER_ID,
+        ALLOCATION_VIN_NO,
+        ALLOC_DT,
+        ETD,
+        ETA,
+        DISPATCH_DT,
+        ARRIVAL_DT,
+        WAITING_PERIOD,
+        CREATED_AT
+      FROM dbo.Toyota_Vh_Matching_Raw_Data WITH (NOLOCK)
+      WHERE ${whereParts.join(" AND ")}
+      ORDER BY UTD DESC`,
+      {
+        replacements,
+        type: sequelize.QueryTypes.SELECT,
+      }
+    );
+
+    return res.status(200).send({
+      Status: true,
+      Message: "Toyota Matching Data fetched successfully",
+      Total: rows.length,
+      Data: rows,
+    });
+  } catch (error) {
+    console.error("viewToyotaMatchingData error:", error);
+    return res.status(500).send({
+      Status: false,
+      Message: "Failed to fetch Toyota Matching Data",
+      Error: error.message,
+    });
+  } finally {
+    if (sequelize) {
+      await sequelize.close();
+    }
+  }
+};
+
+
+
+

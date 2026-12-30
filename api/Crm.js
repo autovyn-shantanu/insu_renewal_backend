@@ -80,5 +80,8 @@ router.post('/viewImportedItems', Crm.viewImportedItems);
 
 router.get('/viewImportedItems', Crm.viewImportedItems);
 router.post('/viewImportedItems', Crm.viewImportedItems);
+router.post('/downloadToyotaMatchingSample', Crm.downloadToyotaMatchingSample);
+router.post('/importToyotaMatchingExcel', excelUpload, Crm.importToyotaMatchingExcel);
+router.post('/viewToyotaMatchingData', Crm.viewToyotaMatchingData);
 
 module.exports = router;

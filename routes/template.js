@@ -1,4 +1,4 @@
-const { _Template } = require("../models/Template");
+const { _Template } = require("../models/Templates");
 const { dbname } = require("../utils/dbconfig");
 const { Sequelize, DataTypes, UUIDV4 } = require("sequelize");
 const path = require("path");
@@ -8,7 +8,7 @@ const axios = require("axios");
 const { FILE_UPLOAD_BASE_URL } = require("../config/envConfig");
 
 
-  exports.AllSelectempdata = async function (req, res) {
+exports.AllSelectempdata = async function (req, res) {
     let sequelize;
     try {
       sequelize = await dbname(req, req.headers.compcode);

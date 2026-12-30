@@ -335,6 +335,154 @@ const _IncPolicy = function (sequelize, DataTypes) {
       type: DataTypes.INTEGER,
       allowNull: true
     },
+        // =========================================================
+    // BONUS - DSE
+    // =========================================================
+
+    bonus_dse: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_nos: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_0: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_1: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_2: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_3: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_4: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_5: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_6: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_7: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_8: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_9: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_10: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_dse_11: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+
+    // =========================================================
+    // BONUS - TL / NF
+    // =========================================================
+
+    bonus_tl: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_nos: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_0: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_1: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_2: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_3: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_4: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_5: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_6: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_7: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_8: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_9: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_10: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
+
+    bonus_tl_11: {
+      type: DataTypes.INTEGER,
+      allowNull: true
+    },
     MCP_dse: {
       type: DataTypes.INTEGER,
       allowNull: true

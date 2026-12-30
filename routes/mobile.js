@@ -864,3 +864,316 @@ exports.getExpenseTypeList = async function (req, res) {
     }
   }
 };
+
+exports.getGatePassEmployeeGuard = async function (req, res) {
+const sequelize = await dbname(req, req.headers.compcode);
+try {
+const empCode = req.query.empCode;
+const platform = req.query.platform || 'mobile';
+const userLocation = req.query.userLocation;
+const isLatest = req.query.isLatest == 1 ? 1 : 0;
+const Status = req.query.Status;
+console.log(req.query)
+if (!empCode) {
+return res.status(500).send({
+Status: false,
+Message: "empCode is mandatory",
+});
+}
+// ==================================================
+// 🎯 VERSION DECISION (ONLY ONE PATH WILL RUN)
+// ==================================================
+if (isLatest === 1 && Status != null) {
+// ================= NEW APP LOGIC =================
+let locationFilter;
+if (platform === 'web' && userLocation) {
+locationFilter = `= '${userLocation}'`;
+} else {
+locationFilter = `= (select top 1 LOCATION from EMPLOYEEMASTER where empcode = '${empCode}')`;
+}
+let query = "";
+if (Status == 1) {
+query = `SELECT * from(
+SELECT dg.,(select top 1 LOCATION from EMPLOYEEMASTER where empcode = dg.EMPCODE) as Location,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_A) as APPR_BY_1A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_A) as APPR_BY_2A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_A) as APPR_BY_3A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_B) as APPR_BY_1B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_B) as APPR_BY_2B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_B) as APPR_BY_3B,
+(SELECT MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = dg.INTERBRANCH_LOC AND ISNULL(EXPORT_TYPE , 0) < 3) AS INTERBRANCH_LOCATION,
+(SELECT MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = dg.LOC_CODE AND ISNULL(EXPORT_TYPE , 0) < 3) AS FROM_LOCATION,
+(SELECT TOP 1 DOC_PATH
+FROM EMP_DOCS
+WHERE EMP_CODE = dg.EMPCODE
+AND columndoc_type = 'employee'
+AND SEQ_NO = 1
+AND ISNULL(export_type, 0) < 3
+ORDER BY Created_Date DESC) AS PROFILE
+FROM DIG_GP dg
+INNER JOIN EmployeeMaster AS em ON em.EmpCode collate database_default = dg.EmpCode collate database_default
+WHERE CAST(dg.REQ_DATE AS DATE) = CAST(GETDATE() AS DATE)
+AND FINAL_STAT = 'Y'
+) as h
+WHERE LOC_CODE ${locationFilter} and ACT_OUT_TIME is null and is_active = 1 ORDER BY utd desc`;
+// result = await sequelize.query(query);
+}
+if (Status == 2) {
+query = `SELECT * from(
+SELECT dg.,(select top 1 LOCATION from EMPLOYEEMASTER where empcode = dg.EMPCODE) as Location,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_A) as APPR_BY_1A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_A) as APPR_BY_2A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_A) as APPR_BY_3A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_B) as APPR_BY_1B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_B) as APPR_BY_2B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_B) as APPR_BY_3B,
+(SELECT MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = dg.INTERBRANCH_LOC AND ISNULL(EXPORT_TYPE , 0) < 3) AS INTERBRANCH_LOCATION,
+(SELECT MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = dg.LOC_CODE AND ISNULL(EXPORT_TYPE , 0) < 3) AS FROM_LOCATION,
+(SELECT TOP 1 DOC_PATH
+FROM EMP_DOCS
+WHERE EMP_CODE = dg.EMPCODE
+AND columndoc_type = 'employee'
+AND SEQ_NO = 1
+AND ISNULL(export_type, 0) < 3
+ORDER BY Created_Date DESC) AS PROFILE
+FROM DIG_GP dg
+INNER JOIN EmployeeMaster AS em ON em.EmpCode collate database_default = dg.EmpCode collate database_default
+WHERE CAST(dg.REQ_DATE AS DATE) = CAST(GETDATE() AS DATE)
+AND FINAL_STAT = 'Y'
+) as h
+WHERE ACT_OUT_TIME IS NOT NULL
+AND ACT_IN_TIME IS NULL
+and is_active = 1
+AND (
+-- If InterBranch_Loc is not null and differs from LOC_CODE, prioritize InterBranch_Loc
+(InterBranch_Loc IS NOT NULL AND InterBranch_Loc <> LOC_CODE
+AND InterBranch_Loc ${locationFilter}
+)
+-- Otherwise, check if LOC_CODE matches the logged-in branch
+OR (InterBranch_Loc IS NULL OR InterBranch_Loc = LOC_CODE)
+AND LOC_CODE ${locationFilter}
+)
+ORDER BY utd desc`;
+// result = await sequelize.query(query);
+}
+if (Status == 3) {
+query = `SELECT * from(
+SELECT dg.,(select top 1 LOCATION from EMPLOYEEMASTER where empcode = dg.EMPCODE) as Location,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_A) as APPR_BY_1A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_A) as APPR_BY_2A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_A) as APPR_BY_3A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_B) as APPR_BY_1B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_B) as APPR_BY_2B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_B) as APPR_BY_3B,
+(SELECT MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = dg.INTERBRANCH_LOC AND ISNULL(EXPORT_TYPE , 0) < 3) AS INTERBRANCH_LOCATION,
+(SELECT MISC_NAME FROM MISC_MST WHERE MISC_TYPE = 85 AND MISC_CODE = dg.LOC_CODE AND ISNULL(EXPORT_TYPE , 0) < 3) AS FROM_LOCATION,
+(SELECT TOP 1 DOC_PATH
+FROM EMP_DOCS
+WHERE EMP_CODE = dg.EMPCODE
+AND columndoc_type = 'employee'
+AND SEQ_NO = 1
+AND ISNULL(export_type, 0) < 3
+ORDER BY Created_Date DESC) AS PROFILE
+FROM DIG_GP dg
+INNER JOIN EmployeeMaster AS em ON em.EmpCode collate database_default = dg.EmpCode collate database_default
+WHERE CAST(dg.REQ_DATE AS DATE) = CAST(GETDATE() AS DATE)
+AND FINAL_STAT = 'Y'
+) as h
+WHERE ACT_OUT_TIME IS NOT NULL
+AND ACT_IN_TIME IS NOT NULL
+AND (
+-- If InterBranch_Loc is not null and differs from LOC_CODE, prioritize InterBranch_Loc
+(InterBranch_Loc IS NOT NULL AND InterBranch_Loc <> LOC_CODE
+AND InterBranch_Loc ${locationFilter}
+)
+-- Otherwise, check if LOC_CODE matches the logged-in branch
+OR (InterBranch_Loc IS NULL OR InterBranch_Loc = LOC_CODE)
+AND LOC_CODE ${locationFilter}
+)
+ORDER BY utd desc`;
+// result = await sequelize.query(query);
+}
+console.log(query)
+const result = await sequelize.query(query);
+console.log(result)
+return res.status(200).send({
+Status: true,
+Message: "Success (New Logic)",
+Result: result[0],
+});
+} else {
+// ================= OLD APP LOGIC =================
+let locationFilter;
+if (platform === 'web' && userLocation) {
+locationFilter = `= '${userLocation}'`;
+} else {
+locationFilter = `= (select top 1 LOCATION from EMPLOYEEMASTER where empcode = '${empCode}')`;
+}
+const query = `SELECT * from(
+SELECT dg.,
+(select top 1 LOCATION from EMPLOYEEMASTER where empcode = dg.EMPCODE) as Location,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_A) as APPR_BY_1A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_A) as APPR_BY_2A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_A) as APPR_BY_3A,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_1_CODE_B) as APPR_BY_1B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_2_CODE_B) as APPR_BY_2B,
+(select top 1 concat(title,' ',empfirstname,' ',EMPLASTNAME) from EMPLOYEEMASTER where empcode=dg.APPR_3_CODE_B) as APPR_BY_3B
+FROM DIG_GP dg
+INNER JOIN EmployeeMaster em ON em.EmpCode collate database_default = dg.EmpCode collate database_default
+WHERE CAST(dg.REQ_DATE AS DATE) = CAST(GETDATE() AS DATE)
+AND FINAL_STAT = 'Y'
+) as h
+WHERE Location ${locationFilter}
+ORDER BY utd desc`;
+const result = await sequelize.query(query);
+return res.status(200).send({
+Status: true,
+Message: "Success (Old Logic)",
+Result: result[0],
+});
+}
+} catch (e) {
+console.error(e);
+res.status(500).send({ Status: false, Message: "Server Error" });
+} finally {
+if (sequelize) await sequelize.close();
+}
+};
+
+
+
+
+
+
+
+exports.gatePassInOut = async function (req, res) {
+  const sequelize = await dbname(req, req.headers.compcode);
+
+  try {
+    const isLatest = req.query.isLatest == 1 ? 1 : 0;
+    const UTD = req.query.UTD;
+    const candCode = req.query.GEL_EMPCODE;
+    const TYPE = req.query.TYPE;
+    console.log(req.query)
+
+    let result;
+
+    // =================================================
+    // 🔥 NEW LOGIC (UPPER ONE — COMPLEX BUSINESS RULES)
+    // =================================================
+    // if (isLatest === 1) {
+
+    let resultData = await sequelize.query(
+      `select RETURN_STAT,GP_TYPE from dig_gp where utd=${UTD}`
+    );
+
+    let rows = resultData[0];
+    let returnStat = rows.length > 0 ? rows[0].RETURN_STAT : 0;
+    let GPType = rows.length > 0 ? rows[0].GP_TYPE : 0;
+
+    if (TYPE == "IN") {
+      result = await sequelize.query(`
+      update DIG_GP
+      set ACT_IN_TIME = getdate(),
+          IN_BY = '${candCode}',
+          IS_ACTIVE = 0
+      where utd ='${UTD}' AND ACT_IN_TIME IS NULL
+    `);
+
+      // ===== Naya block: employee ke phone ko silent FCM bhejo taaki trip auto-end ho =====
+      // try {
+      //   const gpRows = await sequelize.query(
+      //     `SELECT EMPCODE FROM DIG_GP WHERE UTD = ${UTD}`
+      //   );
+      //   const employeeCode = gpRows[0] && gpRows[0].length > 0 ? gpRows[0][0].EMPCODE : null;
+
+      //   if (employeeCode) {
+      //     const tokenRows = await sequelize.query(
+      //       `SELECT FCM_TockenId FROM EMPLOYEEMASTER WHERE EMPCODE = '${employeeCode}'`
+      //     );
+      //     const fcmToken = tokenRows[0] && tokenRows[0].length > 0 ? tokenRows[0][0].FCM_TockenId : null;
+
+      //     if (fcmToken) {
+      //       // IMPORTANT: "notification" block jaan-boojh kar NAHI bheja - agar bheja to
+      //       // background/killed app me Android system tray khud handle kar leta hai aur
+      //       // onMessageReceived() tab tak nahi chalta jab tak user tap na kare. Data-only
+      //       // message hamesha turant onMessageReceived() tak pahunchta hai, bina tap ke.
+      //       const message = {
+      //         token: fcmToken,
+      //         data: {
+      //           type: "GATEPASS_TRIP_END",
+      //           utd: String(UTD),
+      //         },
+      //         android: {
+      //           priority: "high",
+      //         },
+      //       };
+      //       const fcmResult = await sendNotification(message);
+      //       console.log("GATEPASS_TRIP_END FCM sent:", fcmResult);
+      //     } else {
+      //       console.warn("No FCM token found for employee:", employeeCode);
+      //     }
+      //   }
+      // } catch (fcmErr) {
+      //   // FCM failure isse gate-pass ki asli IN-marking ko fail nahi karni chahiye -
+      //   // wo already upar successfully ho chuki hai. Sirf log karo.
+      //   console.error("Error sending GATEPASS_TRIP_END FCM:", fcmErr.message);
+      // }
+    } else if (TYPE == "OUT") {
+
+      if (returnStat == 0 && GPType != 2) {
+        result = await sequelize.query(`
+            update DIG_GP
+            set ACT_OUT_TIME = getdate(),
+                OUT_BY = '${candCode}',
+                IS_ACTIVE = 0
+            where utd ='${UTD}' AND ACT_OUT_TIME IS NULL
+          `);
+      } else {
+        result = await sequelize.query(`
+            update DIG_GP
+            set ACT_OUT_TIME = getdate(),
+                OUT_BY = '${candCode}'
+            where utd ='${UTD}' AND ACT_OUT_TIME IS NULL
+          `);
+      }
+    }
+
+    // }
+    // =================================================
+    // 🧓 OLD LOGIC (LOWER SIMPLE ONE)
+    // =================================================
+    // else {
+
+    //   if (TYPE == "IN") {
+    //     result = await sequelize.query(
+    //       `update DIG_GP
+    //        set ACT_IN_TIME = getdate(), APPR_1_CODE_B = '${candCode}'
+    //        where utd ='${UTD}' AND ACT_IN_TIME IS NULL`
+    //     );
+    //   } else if (TYPE == "OUT") {
+    //     result = await sequelize.query(
+    //       `update DIG_GP
+    //        set ACT_OUT_TIME = getdate(), APPR_2_CODE_B = '${candCode}'
+    //        where utd ='${UTD}' AND ACT_OUT_TIME IS NULL`
+    //     );
+    //   }
+    // }
+
+    res.status(200).send({
+      Status: true,
+      Message: "Success",
+      Result: result?.[0]?.[0] || null,
+    });
+
+  } catch (e) {
+    console.error(e);
+    res.status(500).send({
+      Status: false,
+      Message: "Error occurred while updating",
+      Result: null,
+    });
+  } finally {
+    if (sequelize) await sequelize.close();
+  }
+};

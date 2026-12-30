@@ -155,6 +155,14 @@ const _Asset_Product = function (sequelize, DataTypes) {
       type: DataTypes.STRING(20),
       allowNull: true
     },
+    Lead_Days: {
+      type: DataTypes.STRING(20),
+      allowNull: true
+    },
+    Max_Qty: {
+      type: DataTypes.STRING(20),
+      allowNull: true
+    }
 
   }, {
     sequelize,
@@ -212,8 +220,8 @@ const assetProductSchema = Joi.object({
   Unit_Rate: Joi.alternatives().try(Joi.string().max(10), Joi.number()).optional().allow(null, ""),
   AssetCode: Joi.alternatives().try(Joi.string().max(50), Joi.number()).optional().allow(null, ""),
   ITEM_SUB_TYPE: Joi.alternatives().try(Joi.string().max(20), Joi.number()).optional().allow(null, ""),
-
-
+  Lead_Days: Joi.alternatives().try(Joi.string().max(20), Joi.number()).optional().allow(null, ""),
+  Max_Qty: Joi.alternatives().try(Joi.string().max(20), Joi.number()).optional().allow(null, ""),
 });
 
 module.exports = { _Asset_Product, assetProductSchema };

@@ -35,6 +35,14 @@ const _DiscountOffers = function (sequelize, DataTypes) {
       type: DataTypes.FLOAT,
       allowNull: true
     },
+    Exch_6_10: {  // NEW COLUMN
+      type: DataTypes.FLOAT,
+      allowNull: true
+    },
+    Exch_10_plus: {  // NEW COLUMN
+      type: DataTypes.FLOAT,
+      allowNull: true
+    },
     Mssf: {
       type: DataTypes.FLOAT,
       allowNull: true
@@ -123,6 +131,10 @@ const _DiscountOffers = function (sequelize, DataTypes) {
       type: DataTypes.INTEGER,
       allowNull: true,
     },
+    PCM_BONUS: {  // NEW COLUMN
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
   }, {
     sequelize,
     tableName: 'Discount_Offers',
@@ -150,6 +162,8 @@ const discountOffersSchema = Joi.object({
   MI_Date: Joi.date().iso().allow(null), // ISO 8601 date format, allows null
   Consumer: Joi.number().precision(2).allow(null).empty(''),
   Exch: Joi.number().precision(2).allow(null).empty(''),
+   Exch_6_10: Joi.number().precision(2).allow(null).empty(''),  // NEW - for 6-10
+  Exch_10_plus: Joi.number().precision(2).allow(null).empty(''),  // NEW - for 10
   Mssf: Joi.number().precision(2).allow(null).empty(''),
   Corporate1: Joi.number().precision(2).allow(null).empty(''),
   Corporate2: Joi.number().precision(2).allow(null).empty(''),
@@ -174,7 +188,7 @@ const discountOffersSchema = Joi.object({
   Vahan_Based: Joi.number().integer(),
   EXPORT_TYPE: Joi.number().integer(),
   Item_Code: Joi.number().integer(),
-
+  PCM_BONUS: Joi.string().max(100).allow(null),  // NEW COLUMN
 });
 
 module.exports = { _DiscountOffers, discountOffersSchema };

@@ -38,6 +38,14 @@ const _EmployeeMaster_Salary_BreakUp = function (sequelize, DataTypes) {
         type: DataTypes.DECIMAL(10, 2),
         allowNull: true,
       },
+      BONUS_AMOUNT: {
+        type: DataTypes.DECIMAL(10, 2),
+        allowNull: true,
+      },
+      PF_Amount: {
+        type: DataTypes.DECIMAL(19, 4),
+        allowNull: true,
+      },
       Created_By: {
         type: DataTypes.STRING(255),
         allowNull: true,
@@ -70,6 +78,8 @@ const EmployeeMasterSalaryBreakUpSchema = Joi.object({
   DA: Joi.number().precision(2).optional().allow(null, ''),
   Washing: Joi.number().precision(2).optional().allow(null, ''),
   Uniform: Joi.number().precision(2).optional().allow(null, ''),
+  BONUS_AMOUNT: Joi.number().precision(2).optional().allow(null, ''),
+  PF_Amount: Joi.number().precision(19).allow(null).allow(null,''),
   Created_By: Joi.string().max(255).optional().allow(null, ''),
 });
 

@@ -52,7 +52,7 @@ const _FuelSlip = function(sequelize, DataTypes) {
       allowNull: true
     },
     QUANTITY: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.DECIMAL(10, 2),
       allowNull: true
     },
     SLIP_GIVEN_TO: {
@@ -116,7 +116,7 @@ const _FuelSlip = function(sequelize, DataTypes) {
       allowNull: true
     },
     AVERAGE: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.DECIMAL(10, 2),
       allowNull: true
     },
     LOC_FROM: {
@@ -224,7 +224,7 @@ const fuelSlipSchema = Joi.object({
   MODEL_NAME: Joi.string().max(50).allow(null),
   DELIVERY_DATE: Joi.date().iso().allow(null),
   TYPE_OF_FUEL: Joi.string().max(50).allow(null).allow(''),
-  QUANTITY: Joi.number().integer().allow(null),
+  QUANTITY: Joi.number().positive().allow(null),
   SLIP_GIVEN_TO: Joi.string().max(100).allow(null).allow(''),
   FUEL_SLIP_FLAG: Joi.number().integer().allow(null),
   LOC_CODE: Joi.string().allow(null),
@@ -240,7 +240,7 @@ const fuelSlipSchema = Joi.object({
   VEH_COLOUR: Joi.string().max(10).allow(null).allow(""),
   KM_DRIVEN: Joi.number().integer().allow(null),
   REG_BRANCH: Joi.string().max(100).allow(null).allow(""),
-  AVERAGE: Joi.number().integer().allow(null),
+  AVERAGE: Joi.number().allow(null),
   LOC_FROM: Joi.string().max(200).allow(null).allow(""),
   LOC_TO: Joi.string().max(200).allow(null).allow(""),
   DISTANCE_BET: Joi.number().integer().allow(null).allow(""),

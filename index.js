@@ -16,6 +16,11 @@ const hrmsrouter=require("./api/hrmsreport")
 const arsrouter=require('./api/ars')
 const AdvDeductionrouter=require('./api/AdvDeduction')
 const assetrouter=require('./api/Asset')
+const dailytaskrouter=require('./api/dailytask')
+const devicerouter=require('./api/deviceManagement')
+const purchaserouter=require('./api/Purchase')
+const vendorrouter=require('./api/vendor')
+const tvicmrouter=require('./api/Tvicm')
 // const { startMetaCapiRetryCron } = require("./routes/metaCapiCron");
 // startMetaCapiRetryCron();
 // const { startMetaFollowupReminderCron } = require("./routes/metaFollowupReminderCron");
@@ -158,6 +163,11 @@ app.use('/meta',metarouter)
 app.use('/ars',arsrouter)
 app.use('/AdvDeduction',AdvDeductionrouter)
 app.use('/Asset',assetrouter)
+app.use('/dailytask',dailytaskrouter)
+app.use('/device',devicerouter)
+app.use('/purchase',purchaserouter)
+app.use('/vendor',vendorrouter)
+app.use('/Tvicm',tvicmrouter)
 
 
 app.all("*", async (req, res) => {

@@ -861,6 +861,11 @@ const _RtlCostMst = function (sequelize, DataTypes) {
                 allowNull: true,
                 field: "CARTAL_DISCOUNT",
             },
+            MSIL_DISCOUNT: {
+                type: DataTypes.DECIMAL(19, 2),
+                allowNull: true,
+                field: "MSIL_DISCOUNT",
+            },
             DELV_CUST_ID: {
                 type: DataTypes.STRING(50),
                 allowNull: true,
@@ -920,6 +925,47 @@ const _RtlCostMst = function (sequelize, DataTypes) {
                 type: DataTypes.DECIMAL(19, 2),
                 allowNull: true,
                 field: "MODIFIED_LEDG_BAL",
+            },
+            AADHAR_CARD_VER: {
+                type: DataTypes.BOOLEAN,
+                allowNull: true,
+                field: "AADHAR_CARD_VER",
+            },
+            PAN_CARD_VER: {
+                type: DataTypes.BOOLEAN,
+                allowNull: true,
+                field: "PAN_CARD_VER",
+            },
+            AADHAR_NO: {
+                type: DataTypes.STRING(12),
+                allowNull: true,
+                field: "AADHAR_NO",
+            },
+            CUST_DOB: {
+                type: DataTypes.DATEONLY,
+                allowNull: true,
+                field: "CUST_DOB",
+            },
+            DELIVERY_DATE: {
+                type: DataTypes.DATE,
+                allowNull: true,
+                field: "DELIVERY_DATE",
+            },
+
+            DELIVERY_REMARK: {
+                type: DataTypes.STRING(300),
+                allowNull: true,
+                field: "DELIVERY_REMARK",
+            },
+            ACCESSORIES_DISCOUNT: {
+                type: DataTypes.DECIMAL(19, 2),
+                allowNull: true,
+                field: "ACCESSORIES_DISCOUNT",
+            },
+            NRFSI_FINANCE: {
+                type: DataTypes.DECIMAL(19, 2),
+                allowNull: true,
+                field: "NRFSI_FINANCE",
             },
         },
         {
@@ -1099,6 +1145,7 @@ const RtlCostMstSchema = Joi.object({
     DMS_TL: Joi.string().max(200).optional().allow(null, ''),
     BOOKING_SOURCE: Joi.string().max(200).optional().allow(null, ''),
     CARTAL_DISCOUNT: Joi.number().precision(2).optional().allow(null, ''),
+    MSIL_DISCOUNT: Joi.number().precision(2).optional().allow(null, ''),
     DELV_CUST_ID: Joi.string().max(50).optional().allow(null, ''),
     IS_MANUAL: Joi.number().integer().optional().allow(null, ''),
     CANCEL_BY: Joi.string().max(100).optional().allow(null, ''),
@@ -1111,6 +1158,16 @@ const RtlCostMstSchema = Joi.object({
     REFUND_REMARK_DSE1: Joi.string().max(150).optional().allow(null, ''),
     IS_SEZ_SUPPLY: Joi.number().integer().optional().allow(null, ''),
     MODIFIED_LEDG_BAL: Joi.number().precision(2).optional().allow(null, ''),
+
+    AADHAR_CARD_VER: Joi.boolean().optional().allow(null, ''),
+    PAN_CARD_VER: Joi.boolean().optional().allow(null, ''),
+    AADHAR_NO: Joi.string().length(12).pattern(/^\d{12}$/).optional().allow(null, ''),
+    CUST_DOB: Joi.date().optional().allow(null, ''),
+    DELIVERY_DATE: Joi.date().optional().allow(null, ''),
+    DELIVERY_REMARK: Joi.string().max(300).optional().allow(null, ''),
+    NRFSI_FINANCE: Joi.number().precision(2).optional().allow(null, ''),
+    ACCESSORIES_DISCOUNT: Joi.number().precision(2).optional().allow(null, ''),
+
 });
 
 module.exports = { _RtlCostMst, RtlCostMstSchema };

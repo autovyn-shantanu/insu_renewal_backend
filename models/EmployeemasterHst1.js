@@ -73,10 +73,10 @@ const _EmployeemasterHst1 = function (sequelize, DataTypes) {
         allowNull: true,
       },
 
-Source_Code: {
-  type: DataTypes.STRING(20),
-  allowNull: true,
-},
+      Source_Code: {
+        type: DataTypes.STRING(20),
+        allowNull: true,
+      },
 
       EMPCODE: {
         type: DataTypes.STRING(100),
@@ -494,6 +494,10 @@ Source_Code: {
         type: DataTypes.DECIMAL(19, 4),
         allowNull: true,
       },
+      PF_Amount: {
+        type: DataTypes.DECIMAL(19, 4),
+        allowNull: true,
+      },
       MONTHLY_CTC: {
         type: DataTypes.DECIMAL(19, 4),
         allowNull: true,
@@ -534,7 +538,7 @@ Source_Code: {
         type: DataTypes.STRING(20),
         allowNull: true,
       },
-        CONTRACT_NUMBER: {
+      CONTRACT_NUMBER: {
         type: DataTypes.STRING(25),
         allowNull: true,
       },
@@ -1022,8 +1026,12 @@ Source_Code: {
         type: DataTypes.STRING(200),
         allowNull: true,
       },
-        SEPRATION_CATE: {
+      SEPRATION_CATE: {
         type: DataTypes.STRING(200),
+        allowNull: true,
+      },
+      Policy_Type: {
+        type: DataTypes.STRING(50),
         allowNull: true,
       },
       // mUserGeoLocation: {
@@ -1035,6 +1043,26 @@ Source_Code: {
       //   allowNull: false,
 
       // }
+      UNIFORM_AVAILABLE: {
+        type: DataTypes.STRING(50),
+        allowNull: true,
+      },
+      UNIFORM_CATEGORY: {
+        type: DataTypes.STRING(50),
+        allowNull: true,
+      },
+      UNIFORM_ISSUE_DATE: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+      },
+      UNIFORM_QTY: {
+        type: DataTypes.STRING(50),
+        allowNull: true,
+      },
+      UNIFORM_REMARK: {
+        type: DataTypes.STRING(500),
+        allowNull: true,
+      },
     },
     {
       sequelize,
@@ -1177,6 +1205,7 @@ const EmployeemasterHst1Schema = Joi.object({
   LWF: Joi.number().precision(19).allow(null).allow(''),
   ESI_AMOUNT: Joi.number().precision(19).allow(null).allow(''),
   BONUS_AMOUNT: Joi.number().precision(19).allow(null).allow(''),
+  PF_Amount: Joi.number().precision(19).allow(null).allow(''),
   MONTHLY_CTC: Joi.number().precision(19).allow(null).allow(''),
   ANNUAL_CTC: Joi.number().precision(19).allow(null).allow(''),
   COMP_NAME: Joi.string().max(70).allow(null).allow(''),
@@ -1257,6 +1286,11 @@ const EmployeemasterHst1Schema = Joi.object({
   // Punch_Type: Joi.number().integer().allow(null).allow(''),
 
   Punch_Type: Joi.number().max(15).allow(null).allow(''),
+  UNIFORM_AVAILABLE: Joi.string().max(50).allow(null).allow(''),
+  UNIFORM_CATEGORY: Joi.string().max(50).allow(null).allow(''),
+  UNIFORM_ISSUE_DATE: Joi.date().raw().allow(null).allow(''),
+  UNIFORM_QTY: Joi.string().max(50).allow(null).allow(''),
+  UNIFORM_REMARK: Joi.string().max(500).allow(null).allow(''),
 
   PAY_CODE: Joi.string().max(30).allow(null).allow(''),
   Sal_Hold: Joi.number().integer().allow(null).allow(''),

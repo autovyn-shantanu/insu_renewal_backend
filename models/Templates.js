@@ -67,7 +67,7 @@ const TemplateDataSchema = Joi.object({
   SEND_DATE: Joi.string().max(50).allow(null).allow(''),
   SCHEDULED: Joi.number().integer().allow(null).allow(''),
   Created_by: Joi.string().max(100).allow(null).allow(''),
-  SHOW_HEADER: Joi.number().integer().valid(0, 1).allow(null)
+  SHOW_HEADER: Joi.number().integer().valid(0, 1, 2, 3, 4).allow(null)
 });
 
 module.exports = { _Template , TemplateDataSchema };
